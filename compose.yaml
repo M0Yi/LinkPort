@@ -1,6 +1,6 @@
 services:
   linkport:
-    image: linkport:1.2.0
+    image: mymoyi/linkport:1.2.0
     restart: unless-stopped
     ports:
       - "18788:18788"

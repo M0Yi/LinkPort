@@ -4,7 +4,22 @@
 
 Mac 负责控制，容器负责访问 Telegram 和提供文件流，下载器负责把文件保存到磁盘。Mac 可以在任务交给 NAS 上的下载器后退出或关机。如果下载器本身运行在 Mac 上，关机后该下载器也会停。
 
-## 1. 选择适合 NAS 的镜像
+## 1. 从 Docker Hub 部署
+
+在运行 Docker Engine 和 Compose v2 的 NAS 或 Linux 主机上选择一个空目录，执行以下命令。无需手动判断 CPU。支持 linux/amd64 和 linux/arm64。
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/M0Yi/LinkPort/main/compose.yaml -o compose.yaml
+docker compose pull
+docker compose up -d
+docker compose exec linkport /linkport pair
+```
+
+将最后一条命令输出的配对码保密，直接前往第 2 步。[Docker Hub](https://hub.docker.com/r/mymoyi/linkport) 同时提供 `mymoyi/linkport:latest` 和 `mymoyi/linkport:1.2.0`。配置文件固定使用版本标签。若只需拉取镜像，使用 `docker pull mymoyi/linkport:1.2.0`。
+
+已有 v1.2.0 离线部署时，只需将原 compose.yaml 的 image 一行改为 `image: mymoyi/linkport:1.2.0`。保留原项目目录、卷名、端口和代理配置，等下载完成后执行 `docker compose pull` 和 `docker compose up -d`。容器重建时会短暂中断中转。不要删除原数据卷。
+
+### 备选方式：离线加载 v1.2.0
 
 在运行 Docker 的 **NAS 或 Linux 主机** 上查看 `uname -m`，按下表下载一个镜像和 [compose.yaml](https://github.com/M0Yi/LinkPort/releases/download/v1.2.0/compose.yaml)。不需要在 Mac 上安装 Docker。
 

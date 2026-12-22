@@ -21,9 +21,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: docker build -t linkport:1.2.0 .
+      - run: docker build -t mymoyi/linkport:1.2.0 .
       - run: bash Scripts/smoke.sh
-      - run: docker save linkport:1.2.0 | gzip -1 > LinkPort-1.2.0-docker-${{ matrix.arch }}.tar.gz
+      - run: docker save mymoyi/linkport:1.2.0 | gzip -1 > LinkPort-1.2.0-docker-${{ matrix.arch }}.tar.gz
       - uses: actions/upload-artifact@v4
         with:
           name: docker-${{ matrix.arch }}

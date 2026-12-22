@@ -1,6 +1,10 @@
 ## [⬇️ 下载 LinkPort 1.2.0 for Mac（通用版 DMG）](https://github.com/M0Yi/LinkPort/releases/download/v1.2.0/LinkPort-1.2.0-macOS-universal.dmg)
 
-**Docker / NAS**　[部署与配对指南](Docs/Docker.md) · [AMD64 镜像](https://github.com/M0Yi/LinkPort/releases/download/v1.2.0/LinkPort-1.2.0-docker-amd64.tar.gz) · [ARM64 镜像](https://github.com/M0Yi/LinkPort/releases/download/v1.2.0/LinkPort-1.2.0-docker-arm64.tar.gz) · [Compose 配置](https://github.com/M0Yi/LinkPort/releases/download/v1.2.0/compose.yaml)
+**Docker / NAS**　[Docker Hub](https://hub.docker.com/r/mymoyi/linkport) · [部署与配对](Docs/Docker.md) · [Compose 配置](compose.yaml) · [离线镜像](https://github.com/M0Yi/LinkPort/releases/tag/v1.2.0)
+
+```sh
+docker pull mymoyi/linkport:1.2.0
+```
 
 适用于 macOS 13 及以上，支持 Apple 芯片和 Intel。打开 DMG，将 LinkPort 拖入「应用程序」即可安装。
 
@@ -18,7 +22,15 @@
 
 ## 让 NAS 接管中转
 
-在 NAS 上加载对应 CPU 的 Docker 镜像，使用 Compose 启动。打开 Mac 的 **Docker** 面板，输入主机地址和容器配对码，首次连接按提示授权 Telegram。将下载地址交给 NAS 下载器后，可以关闭 Mac。容器会保存自己的授权和任务。**断开连接**只结束控制会话，**停止中转**会中断下载。
+在 NAS 的空目录中执行以下命令，Docker 自动选择 AMD64 或 ARM64 镜像。
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/M0Yi/LinkPort/main/compose.yaml -o compose.yaml
+docker compose up -d
+docker compose exec linkport /linkport pair
+```
+
+打开 Mac 的 **Docker** 面板，输入主机地址和容器配对码，首次连接按提示授权 Telegram。将下载地址交给 NAS 下载器后，可以关闭 Mac。容器会保存自己的授权和任务。**断开连接**只结束控制会话，**停止中转**会中断下载。
 
 默认 Docker 管理端口为 18788（TLS），文件端口为 18787（HTTP）。请用防火墙限制到可信局域网，不要向公网开放。参见 [Docker 部署与安全说明](Docs/Docker.md)。
 
