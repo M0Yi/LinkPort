@@ -20,6 +20,16 @@ docker pull mymoyi/linkport:1.2.0
 
 在 Telegram 里复制视频消息链接，在 LinkPort 点「提取并复制」，再到 Mac 下载器或同一子网的 NAS 上粘贴地址。LinkPort 负责获取媒体，文件和下载进度由下载器管理。
 
+## 界面截图
+
+**本机中转**（This Mac）　粘贴 Telegram 消息链接，点击「提取并复制」。也可以再次复制已保存的地址，或多选任务批量删除。
+
+![LinkPort 英文浅色界面，本机中转正在运行，四个示例视频任务中已选中两个](Docs/Screenshots/LinkPort-Mac-EN.png)
+
+**Docker 中转**　从 Mac 控制 NAS 上的中转服务。NAS 上的下载器开始下载后，就可以关闭 Mac。
+
+![LinkPort 英文深色界面，已连接 NAS 上的 Docker 中转，可复制下载地址或重新解析媒体链接](Docs/Screenshots/LinkPort-Docker-EN.png)
+
 ## 界面语言
 
 窗口右上角的「语言」默认选择「跟随系统」。macOS 首选语言为中文时显示简体中文，英文、其他语言或无法识别时显示英文。可随时切换为 **English** 或 **简体中文**，重启后仍会保留你的选择。本机和 Docker 面板共用这一设置，切换语言不会重启服务或退出账号。系统权限提示由 macOS 决定语言。

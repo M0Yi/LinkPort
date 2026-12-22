@@ -12,6 +12,16 @@ Copy a Telegram video message link, paste it into LinkPort and choose **Get Link
 
 [Security and privacy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [License overview](Docs/License.md)
 
+## Screenshots
+
+**This Mac** — Paste a Telegram message link and choose **Get Link & Copy**. You can copy a saved URL again or select multiple tasks to delete.
+
+![LinkPort in light mode with the local relay running and two of four sample video tasks selected](Docs/Screenshots/LinkPort-Mac-EN.png)
+
+**Docker** — Control the relay on your NAS from your Mac. Once the NAS download manager starts the transfer, you can shut down your Mac.
+
+![LinkPort in dark mode connected to a Docker relay on a NAS, with controls to copy URLs and refresh media links](Docs/Screenshots/LinkPort-Docker-EN.png)
+
 ## Interface language
 
 The **Language** menu at the top right starts on **Follow System**. If Chinese is the first preferred language on macOS, LinkPort uses Simplified Chinese. English is the default for all other languages and when the preference is unavailable.
