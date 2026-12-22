@@ -16,3 +16,6 @@ tdata/
 Tasks.json
 Library/
 xcuserdata/
+control.json
+tasks.json
+*.tar.gz

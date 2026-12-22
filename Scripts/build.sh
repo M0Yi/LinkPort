@@ -9,7 +9,7 @@ mkdir -p "$out/MacOS" "$out/Resources"
   cd .build/upstream/github.com/iyear/tdl@v0.20.4
   GOWORK=off go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w" -o "$out/MacOS/engine" .
 )
-xcrun swiftc -parse-as-library -O Sources/LinkPort.swift -o "$out/MacOS/LinkPort"
+xcrun swiftc -parse-as-library -O Sources/*.swift -o "$out/MacOS/LinkPort"
 cp Resources/Info.plist "$out/"
 cp Resources/AppIcon.icns LICENSE NOTICE.md "$out/Resources/"
 plutil -lint "$out/Info.plist"

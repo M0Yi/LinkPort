@@ -1,8 +1,10 @@
-## [⬇️ 下载 LinkPort 1.1.0 for Mac（通用版 DMG，28.2 MB）](https://github.com/M0Yi/LinkPort/releases/download/v1.1.0/LinkPort-1.1.0-macOS-universal.dmg)
+## [⬇️ 下载 LinkPort 1.2.0 for Mac（通用版 DMG）](https://github.com/M0Yi/LinkPort/releases/download/v1.2.0/LinkPort-1.2.0-macOS-universal.dmg)
+
+**Docker / NAS**　[部署与配对指南](Docs/Docker.md) · [AMD64 镜像](https://github.com/M0Yi/LinkPort/releases/download/v1.2.0/LinkPort-1.2.0-docker-amd64.tar.gz) · [ARM64 镜像](https://github.com/M0Yi/LinkPort/releases/download/v1.2.0/LinkPort-1.2.0-docker-arm64.tar.gz) · [Compose 配置](https://github.com/M0Yi/LinkPort/releases/download/v1.2.0/compose.yaml)
 
 适用于 macOS 13 及以上，支持 Apple 芯片和 Intel。打开 DMG，将 LinkPort 拖入「应用程序」即可安装。
 
-本版未经 Apple 公证，首次打开可能遇到安全提示。[查看安装说明与 SHA-256 校验值](https://github.com/M0Yi/LinkPort/releases/tag/v1.1.0)
+本版未经 Apple 公证，首次打开可能遇到安全提示。[查看安装说明与 SHA-256 校验值](https://github.com/M0Yi/LinkPort/releases/tag/v1.2.0)
 
 ---
 
@@ -13,6 +15,14 @@
 [English](Docs/English.md) · [许可说明](Docs/License.zh-CN.md) · [安全与隐私](SECURITY.md) · [参与贡献](CONTRIBUTING.md)
 
 在 Telegram 里复制视频消息链接，在 LinkPort 点「提取并复制」，再到 Mac 下载器或同一子网的 NAS 上粘贴地址。LinkPort 负责获取媒体，文件和下载进度由下载器管理。
+
+## 让 NAS 接管中转
+
+在 NAS 上加载对应 CPU 的 Docker 镜像，使用 Compose 启动。打开 Mac 的 **Docker** 面板，输入主机地址和容器配对码，首次连接按提示授权 Telegram。将下载地址交给 NAS 下载器后，可以关闭 Mac。容器会保存自己的授权和任务。**断开连接**只结束控制会话，**停止中转**会中断下载。
+
+默认 Docker 管理端口为 18788（TLS），文件端口为 18787（HTTP）。请用防火墙限制到可信局域网，不要向公网开放。参见 [Docker 部署与安全说明](Docs/Docker.md)。
+
+以下构建及局域网说明针对 Mac 的本机模式。
 
 ## 从源码构建
 
@@ -58,6 +68,7 @@ open .build/LinkPort.app
 
 | 路径 | 内容 |
 | --- | --- |
+| [Container](Container) | Docker 控制服务、配对、任务恢复及文件中转 |
 | [Sources](Sources) | SwiftUI 界面、子进程通信、网页预览、任务持久化 |
 | [Engine](Engine) | 对 tdl 的所有新增和修改文件，含 HTTP 中转、授权与测试 |
 | [Scripts](Scripts) | 固定版本源码校验、组装、编译、签名、图标绘制 |
@@ -67,6 +78,8 @@ open .build/LinkPort.app
 `bash Scripts/prepare.sh` 会校验 [tdl v0.20.4](https://github.com/iyear/tdl/tree/v0.20.4) 的源码包并将 Engine 里的完整文件覆盖到 `.build/upstream/github.com/iyear/tdl@v0.20.4`。依赖版本由上游 go.mod 和 go.sum 指定。所有 LinkPort 修改都在本仓库中。请直接编辑 Engine，构建目录可重新生成。
 
 运行 `bash Scripts/test.sh` 验证局域网和回环监听、Range GET/HEAD、重启后拼合文件、任务保存及恢复失败处理。测试使用临时端口、模拟媒体和本机网络，需要可用的私有 IPv4 网卡，无需 Telegram 账号。未覆盖真实账号授权、跨设备传输和所有第三方下载器。
+
+运行 `bash Tests/integration.sh` 可在 macOS 测试客户端和模拟中转引擎的配对、控制与恢复流程（需本机 18788、18789 空闲）。Docker 镜像使用两种架构的独立 Linux 构建任务。Mac 通用 DMG 可运行 `bash Scripts/package-universal.sh` 生成。
 
 ## 许可
 

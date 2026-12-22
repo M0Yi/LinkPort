@@ -10,3 +10,7 @@ From the project root, run `bash Scripts/build.sh` on a Mac with Xcode and Go 1.
 - **停止服务** stops the relay and retains tasks and authorization. **启动服务** restores tasks. With the same IP and mode, compatible clients can resume using the same URL. The external client stores download progress.
 
 All LinkPort modifications to [tdl v0.20.4](https://github.com/iyear/tdl/tree/v0.20.4) are in [Engine](../Engine). The preparation script verifies the upstream archive and assembles the modified source. See [license](../LICENSE), [notices](../NOTICE.md) and [security](../SECURITY.md). Only download media you are permitted to access and save.
+
+## Docker / NAS mode (v1.2.0)
+
+Download the correct Linux Docker archive and compose.yaml from [Releases](https://github.com/M0Yi/LinkPort/releases/tag/v1.2.0). On the NAS run `docker load -i <archive>`, `docker compose up -d`, then `docker compose exec linkport /linkport pair`. In the Mac Docker panel enter the NAS host and pairing string. Sign in to Telegram in the container, then copy the generated URL to your NAS downloader. Closing the Mac client leaves the remote relay running. Restrict TCP 18788 (pinned TLS administration) and 18787 (HTTP downloads) to trusted clients with a firewall. The pairing code grants administrative access. [Deployment guide](Docker.md).

@@ -302,6 +302,8 @@ class Relay: ObservableObject {
 }
 @main struct LinkPort: App {
   @StateObject var r = Relay()
+  @StateObject var remote = Remote()
+  @State var docker = false
   @AppStorage("localOnly") var localOnly = false
   @AppStorage("proxy") var proxy = ""
   @State var deleting: FileRow?
@@ -309,147 +311,160 @@ class Relay: ObservableObject {
   @State var confirm = false
   var body: some Scene {
     Window("LinkPort", id: "main") {
-      VStack(alignment: .leading, spacing: 18) {
-        HStack {
-          Image(systemName: "link.circle.fill").font(.system(size: 38)).foregroundStyle(.teal)
-          VStack(alignment: .leading) {
-            Text("LinkPort").font(.title.bold())
-            Text("Telegram 媒体链接提取").foregroundStyle(.secondary)
-          }
-          Spacer()
-          Toggle("仅本机", isOn: $localOnly).toggleStyle(.switch).disabled(r.proc != nil || r.busy)
-            .help("切换前请先停止中转服务")
-          Button {
-            settings.toggle()
-          } label: {
-            Image(systemName: "gearshape")
-          }
-          .popover(isPresented: $settings) {
-            VStack(alignment: .leading) {
-              Text("授权及中转代理（公开预览使用系统网络）")
-              TextField("socks5://127.0.0.1:7890", text: $proxy)
-              Text("下次连接生效，请勿在此保存密码。").foregroundStyle(.secondary)
-            }.padding().frame(width: 310)
-          }
-          if r.proc != nil {
-            Button(r.login ? "取消登录" : "停止服务") {
-              if r.login || r.live.isEmpty { r.stop() } else { confirm = true }
-            }
-          } else if r.ready {
-            Button("启动服务") { r.resume(proxy) }.disabled(r.busy)
-          } else {
-            Button("验证码授权") { r.start(true, proxy) }.disabled(r.busy)
-          }
-        }
-        HStack {
-          Label(r.ready ? "已授权" : "未授权", systemImage: "person.crop.circle")
-          Text(r.listening ? "● 服务运行中" : "服务未启动").foregroundStyle(
-            r.listening ? Color.teal : Color.secondary)
-          Spacer()
-          Link(
-            "源代码 · AGPLv3",
-            destination: URL(string: "https://github.com/M0Yi/LinkPort/tree/v1.1.0")!)
-          Text("任务 " + String(r.files.count))
-        }.font(.callout)
-        if !r.saveError.isEmpty { Text(r.saveError).foregroundStyle(.red) }
-        if !r.login {
-          HStack {
-            TextField("https://t.me/频道名/消息编号", text: $r.input).textFieldStyle(.plain).padding(10)
-              .background(.background, in: RoundedRectangle(cornerRadius: 9))
-            Button("粘贴") { r.input = NSPasteboard.general.string(forType: .string) ?? "" }
-            Button("提取并复制") { r.extract(proxy) }.buttonStyle(.borderedProminent).keyboardShortcut(
-              .defaultAction
-            ).disabled(r.busy)
-          }.controlSize(.large)
-        }
-        HStack {
-          if r.busy || (r.login && !r.ask) { ProgressView().controlSize(.small) }
-          Text(r.status).textSelection(.enabled).lineLimit(3)
-        }
-        if r.ask {
-          HStack {
-            if r.prompt == "LPPHONE" {
-              TextField("+86 138…", text: $r.password)
-            } else {
-              SecureField(r.prompt == "LPCODE" ? "验证码" : "两步验证密码", text: $r.password)
-            }
-            Button(r.prompt == "LPPHONE" ? "获取验证码" : "提交") {
-              r.send(r.password)
-              r.password = ""
-              r.ask = false
-              r.status = "正在连接 Telegram…"
-            }.keyboardShortcut(.defaultAction).disabled(r.password.isEmpty)
-          }
-        } else if r.login {
-          Spacer()
-        } else if r.files.isEmpty {
-          VStack(spacing: 12) {
-            Image(systemName: "arrow.down.doc").font(.largeTitle).foregroundStyle(.teal)
-            Text("从 Telegram 复制视频消息链接").font(.headline)
-            Text("粘贴到上方，提取后即可在下载器中新建任务。").foregroundStyle(.secondary)
-          }.frame(maxWidth: .infinity, maxHeight: .infinity).background(
-            .quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 14))
+      VStack(spacing: 0) {
+        Picker("工作模式", selection: $docker) {
+          Text("本机").tag(false)
+          Text("Docker").tag(true)
+        }.labelsHidden().pickerStyle(.segmented).frame(width: 235).padding(.top, 15)
+        if docker {
+          DockerPanel(client: remote).padding(24)
         } else {
-          ScrollView {
-            LazyVStack {
-              ForEach(r.files) { f in
-                HStack {
-                  Image(systemName: "film").foregroundStyle(.teal)
-                  VStack(alignment: .leading, spacing: 5) {
-                    Text(f.name).bold().lineLimit(1)
-                    Text(
-                      f.size + "  ·  "
-                        + (r.failures[f.id]
-                          ?? (f.identity.isEmpty || r.live.contains(f.id)
-                            ? f.url : "等待恢复 · " + f.source))
-                    ).lineLimit(1).font(.caption).foregroundStyle(.secondary).textSelection(
-                      .enabled)
-                  }
-                  Spacer()
-                  Group {
-                    if f.identity.isEmpty {
-                      Button("刷新预览") { r.preview(f.source) }
-                      Button("复制地址") { r.copy(f.url) }
-                    } else if r.live.contains(f.id) {
-                      Button(r.copied == f.url ? "再次复制" : "复制地址") { r.copy(f.url) }
-                    } else {
-                      Button("恢复") {
-                        r.input = f.source
-                        r.extract(proxy)
-                      }.disabled(!r.ready)
-                    }
-                    Button {
-                      deleting = f
-                    } label: {
-                      Image(systemName: "trash")
-                    }.help("移除任务")
-                  }.disabled(r.busy)
-                }.padding(12).background(.background, in: RoundedRectangle(cornerRadius: 10))
+          VStack(alignment: .leading, spacing: 18) {
+            HStack {
+              Image(systemName: "link.circle.fill").font(.system(size: 38)).foregroundStyle(.teal)
+              VStack(alignment: .leading) {
+                Text("LinkPort").font(.title.bold())
+                Text("Telegram 媒体链接提取").foregroundStyle(.secondary)
+              }
+              Spacer()
+              Toggle("仅本机", isOn: $localOnly).toggleStyle(.switch).disabled(r.proc != nil || r.busy)
+                .help("切换前请先停止中转服务")
+              Button {
+                settings.toggle()
+              } label: {
+                Image(systemName: "gearshape")
+              }
+              .popover(isPresented: $settings) {
+                VStack(alignment: .leading) {
+                  Text("授权及中转代理（公开预览使用系统网络）")
+                  TextField("socks5://127.0.0.1:7890", text: $proxy)
+                  Text("下次连接生效，请勿在此保存密码。").foregroundStyle(.secondary)
+                }.padding().frame(width: 310)
+              }
+              if r.proc != nil {
+                Button(r.login ? "取消登录" : "停止服务") {
+                  if r.login || r.live.isEmpty { r.stop() } else { confirm = true }
+                }
+              } else if r.ready {
+                Button("启动服务") { r.resume(proxy) }.disabled(r.busy)
+              } else {
+                Button("验证码授权") { r.start(true, proxy) }.disabled(r.busy)
               }
             }
-          }
+            HStack {
+              Label(r.ready ? "已授权" : "未授权", systemImage: "person.crop.circle")
+              Text(r.listening ? "● 服务运行中" : "服务未启动").foregroundStyle(
+                r.listening ? Color.teal : Color.secondary)
+              Spacer()
+              Link(
+                "源代码 · AGPLv3",
+                destination: URL(string: "https://github.com/M0Yi/LinkPort/tree/v1.2.0")!)
+              Text("任务 " + String(r.files.count))
+            }.font(.callout)
+            if !r.saveError.isEmpty { Text(r.saveError).foregroundStyle(.red) }
+            if !r.login {
+              HStack {
+                TextField("https://t.me/频道名/消息编号", text: $r.input).textFieldStyle(.plain).padding(
+                  10
+                )
+                .background(.background, in: RoundedRectangle(cornerRadius: 9))
+                Button("粘贴") { r.input = NSPasteboard.general.string(forType: .string) ?? "" }
+                Button("提取并复制") { r.extract(proxy) }.buttonStyle(.borderedProminent)
+                  .keyboardShortcut(
+                    .defaultAction
+                  ).disabled(r.busy)
+              }.controlSize(.large)
+            }
+            HStack {
+              if r.busy || (r.login && !r.ask) { ProgressView().controlSize(.small) }
+              Text(r.status).textSelection(.enabled).lineLimit(3)
+            }
+            if r.ask {
+              HStack {
+                if r.prompt == "LPPHONE" {
+                  TextField("+86 138…", text: $r.password)
+                } else {
+                  SecureField(r.prompt == "LPCODE" ? "验证码" : "两步验证密码", text: $r.password)
+                }
+                Button(r.prompt == "LPPHONE" ? "获取验证码" : "提交") {
+                  r.send(r.password)
+                  r.password = ""
+                  r.ask = false
+                  r.status = "正在连接 Telegram…"
+                }.keyboardShortcut(.defaultAction).disabled(r.password.isEmpty)
+              }
+            } else if r.login {
+              Spacer()
+            } else if r.files.isEmpty {
+              VStack(spacing: 12) {
+                Image(systemName: "arrow.down.doc").font(.largeTitle).foregroundStyle(.teal)
+                Text("从 Telegram 复制视频消息链接").font(.headline)
+                Text("粘贴到上方，提取后即可在下载器中新建任务。").foregroundStyle(.secondary)
+              }.frame(maxWidth: .infinity, maxHeight: .infinity).background(
+                .quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 14))
+            } else {
+              ScrollView {
+                LazyVStack {
+                  ForEach(r.files) { f in
+                    HStack {
+                      Image(systemName: "film").foregroundStyle(.teal)
+                      VStack(alignment: .leading, spacing: 5) {
+                        Text(f.name).bold().lineLimit(1)
+                        Text(
+                          f.size + "  ·  "
+                            + (r.failures[f.id]
+                              ?? (f.identity.isEmpty || r.live.contains(f.id)
+                                ? f.url : "等待恢复 · " + f.source))
+                        ).lineLimit(1).font(.caption).foregroundStyle(.secondary).textSelection(
+                          .enabled)
+                      }
+                      Spacer()
+                      Group {
+                        if f.identity.isEmpty {
+                          Button("刷新预览") { r.preview(f.source) }
+                          Button("复制地址") { r.copy(f.url) }
+                        } else if r.live.contains(f.id) {
+                          Button(r.copied == f.url ? "再次复制" : "复制地址") { r.copy(f.url) }
+                        } else {
+                          Button("恢复") {
+                            r.input = f.source
+                            r.extract(proxy)
+                          }.disabled(!r.ready)
+                        }
+                        Button {
+                          deleting = f
+                        } label: {
+                          Image(systemName: "trash")
+                        }.help("移除任务")
+                      }.disabled(r.busy)
+                    }.padding(12).background(.background, in: RoundedRectangle(cornerRadius: 10))
+                  }
+                }
+              }
+            }
+            Spacer(minLength: 0)
+            Label(
+              localOnly ? "仅本机中转 · 下载期间请保持应用运行" : "局域网中转 · 同一子网内持有链接的设备可下载，请保持应用运行",
+              systemImage: localOnly ? "lock" : "network"
+            ).foregroundStyle(.secondary).font(.callout)
+          }.padding(24).frame(minWidth: 640, minHeight: 490).tint(.teal)
+            .alert("停止中转会暂停下载，账号和任务会保留。", isPresented: $confirm) {
+              Button("停止", role: .destructive) { r.stop() }
+              Button("取消", role: .cancel) {}
+            }
+            .alert(
+              "移除后该任务的中转地址将失效",
+              isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+              presenting: deleting
+            ) { f in
+              Button("移除", role: .destructive) { r.remove(f) }
+              Button("取消", role: .cancel) {}
+            }
         }
-        Spacer(minLength: 0)
-        Label(
-          localOnly ? "仅本机中转 · 下载期间请保持应用运行" : "局域网中转 · 同一子网内持有链接的设备可下载，请保持应用运行",
-          systemImage: localOnly ? "lock" : "network"
-        ).foregroundStyle(.secondary).font(.callout)
-      }.padding(24).frame(minWidth: 640, minHeight: 490).tint(.teal)
-        .alert("停止中转会暂停下载，账号和任务会保留。", isPresented: $confirm) {
-          Button("停止", role: .destructive) { r.stop() }
-          Button("取消", role: .cancel) {}
-        }
-        .alert(
-          "移除后该任务的中转地址将失效",
-          isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-          presenting: deleting
-        ) { f in
-          Button("移除", role: .destructive) { r.remove(f) }
-          Button("取消", role: .cancel) {}
-        }
+      }.frame(minWidth: 720, minHeight: 560).tint(.teal)
         .onReceive(
           NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)
         ) { _ in r.stop() }
-    }.defaultSize(width: 700, height: 510)
+    }.defaultSize(width: 770, height: 595)
   }
 }
