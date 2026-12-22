@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>local.moyi.LinkPort</string>
+<key>CFBundleName</key><string>LinkPort</string>
+<key>CFBundleExecutable</key><string>LinkPort</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>1.1</string>
+<key>CFBundleVersion</key><string>2</string>
+<key>NSPrincipalClass</key><string>NSApplication</string>
+</dict></plist>

@@ -1,0 +1,12 @@
+# LinkPort for macOS
+
+Copy a Telegram message link, paste it into LinkPort and select **提取并复制**. Paste the resulting URL into a download manager. The UI is in Simplified Chinese.
+
+From the project root, run `bash Scripts/build.sh` on a Mac with Xcode and Go 1.25.8 or a compatible automatic toolchain. Open `.build/LinkPort.app`. The local build is ad hoc signed. Run `bash Scripts/test.sh` for synthetic range, network and persistence tests. Development was on Apple Silicon with Swift 6.4.
+
+- Without authorization, a public page containing one supported video may provide a temporary preview URL. Quality may differ from the original.
+- For authorized access, choose **验证码授权**. Enter your phone number, verification code and two-step password if requested. The app maintains its own session.
+- By default, an HTTP relay listens on a private LAN interface at port 18787. Anyone on the subnet with a task URL can fetch that file. Use a trusted network or select **仅本机** for loopback before starting. Keep the Mac awake during transfers.
+- **停止服务** stops the relay and retains tasks and authorization. **启动服务** restores tasks. With the same IP and mode, compatible clients can resume using the same URL. The external client stores download progress.
+
+All LinkPort modifications to [tdl v0.20.4](https://github.com/iyear/tdl/tree/v0.20.4) are in [Engine](../Engine). The preparation script verifies the upstream archive and assembles the modified source. See [license](../LICENSE), [notices](../NOTICE.md) and [security](../SECURITY.md). Only download media you are permitted to access and save.
