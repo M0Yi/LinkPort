@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 FROM golang:1.25.8-bookworm AS build
 WORKDIR /work
+RUN apt-get update && apt-get install -y --no-install-recommends unzip
 ENV CGO_ENABLED=0 GOWORK=off
 COPY Scripts/prepare.sh Scripts/
 COPY Engine/ Engine/
