@@ -1,3 +1,11 @@
+## [⬇️ 下载 LinkPort 1.1.0 for Mac（通用版 DMG，28.2 MB）](https://github.com/M0Yi/LinkPort/releases/download/v1.1.0/LinkPort-1.1.0-macOS-universal.dmg)
+
+适用于 macOS 13 及以上，支持 Apple 芯片和 Intel。打开 DMG，将 LinkPort 拖入「应用程序」即可安装。
+
+本版未经 Apple 公证，首次打开可能遇到安全提示。[查看安装说明与 SHA-256 校验值](https://github.com/M0Yi/LinkPort/releases/tag/v1.1.0)
+
+---
+
 <img src="Docs/Icon.png" width="88" alt="LinkPort">
 
 # LinkPort · macOS 上的 Telegram 媒体中转工具
