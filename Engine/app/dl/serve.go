@@ -57,7 +57,7 @@ func serve(ctx context.Context,
 	defer ln.Close()
 	var files sync.Map
 	router := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Link", "<https://github.com/M0Yi/LinkPort/tree/v1.1.0>; rel=\"source\"")
+		w.Header().Set("Link", "<https://github.com/M0Yi/LinkPort/tree/v1.2.0>; rel=\"source\"")
 		v, ok := files.Load(r.URL.Path)
 		if !allowedClient(subnet, r.RemoteAddr) || !ok || r.Host != ln.Addr().String() || (r.Method != "HEAD" && r.Method != "GET") {
 			http.NotFound(w, r)

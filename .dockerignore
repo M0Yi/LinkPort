@@ -1,0 +1,11 @@
+**
+!Dockerfile
+!Engine/
+!Engine/**
+!Container/
+!Container/*.go
+!Container/go.mod
+!Scripts/
+!Scripts/prepare.sh
+!LICENSE
+!NOTICE.md

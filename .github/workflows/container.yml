@@ -1,0 +1,31 @@
+name: Docker images
+on:
+  push:
+    branches: [docker-release]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            arch: amd64
+          - os: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: docker build -t linkport:1.2.0 .
+      - run: bash Scripts/smoke.sh
+      - run: docker save linkport:1.2.0 | gzip -1 > LinkPort-1.2.0-docker-${{ matrix.arch }}.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: docker-${{ matrix.arch }}
+          path: LinkPort-*.tar.gz
+          retention-days: 5

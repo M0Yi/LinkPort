@@ -1,0 +1,19 @@
+services:
+  linkport:
+    image: linkport:1.2.0
+    restart: unless-stopped
+    ports:
+      - "18788:18788"
+      - "18787:18789"
+    volumes:
+      - linkport-data:/data
+    environment:
+      LINKPORT_PROXY: "${LINKPORT_PROXY:-}"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  linkport-data:
