@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 bash Scripts/prepare.sh
-build="$PWD/.build/v12"
+build="$PWD/.build/v121"
 app="$build/image/LinkPort.app"
 out="$app/Contents"
 mkdir -p "$out/MacOS" "$out/Resources" "$build/release"
@@ -32,6 +32,6 @@ if [[ ! -L "$build/image/Applications" ]]; then ln -s /Applications "$build/imag
 codesign -f -s - "$out/MacOS/engine"
 codesign -f -s - "$app"
 codesign --verify --strict --deep --all-architectures "$app"
-file="$build/release/LinkPort-1.2.0-macOS-universal.dmg"
-hdiutil create -volname "LinkPort 1.2.0" -srcfolder "$build/image" -fs HFS+ -format UDZO -imagekey zlib-level=9 "$file"
+file="$build/release/LinkPort-1.2.1-macOS-universal.dmg"
+hdiutil create -volname "LinkPort 1.2.1" -srcfolder "$build/image" -fs HFS+ -format UDZO -imagekey zlib-level=9 "$file"
 hdiutil verify "$file"

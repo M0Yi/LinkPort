@@ -35,20 +35,42 @@ class Relay: ObservableObject {
     }
     if ready { status = "已保留账号授权，启动服务可恢复任务。" }
   }
-  func save() {
-    guard saveError.isEmpty else { return }
+  @discardableResult
+  func save(_ records: [FileRow]? = nil) -> Bool {
+    guard saveError.isEmpty else { return false }
     do {
       try FileManager.default.createDirectory(
         at: storage.deletingLastPathComponent(), withIntermediateDirectories: true,
         attributes: [.posixPermissions: 0o700])
-      try JSONEncoder().encode(files).write(to: storage, options: .atomic)
-    } catch { saveError = "任务保存失败：" + error.localizedDescription }
+      try JSONEncoder().encode(records ?? files).write(to: storage, options: .atomic)
+      return true
+    } catch {
+      saveError = "任务保存失败：" + error.localizedDescription
+      return false
+    }
   }
-  func remove(_ f: FileRow) {
-    if live.contains(f.id) { send(f.id) }
-    live.remove(f.id)
-    files.removeAll { $0.id == f.id }
-    save()
+  func remove(_ ids: Set<String>) {
+    guard !busy, !login, !ids.isEmpty else { return }
+    let removed = files.filter { ids.contains($0.id) }
+    guard !removed.isEmpty else { return }
+    let remaining = files.filter { !ids.contains($0.id) }
+    guard save(remaining) else {
+      status = "任务未删除，请检查存储权限后重试。"
+      return
+    }
+    files = remaining
+    failures = failures.filter { !ids.contains($0.key) }
+    if removed.contains(where: { $0.url == copied }) { copied = "" }
+    let active = live.intersection(ids)
+    live.subtract(ids)
+    if !active.isEmpty {
+      send(active.joined(separator: "\n"))
+      if proc == nil {
+        status = "已删除记录，中转连接已断开。"
+        return
+      }
+    }
+    status = "已删除 \(removed.count) 项本机任务"
   }
   func resume(_ proxy: String) {
     pending = files.filter { !$0.identity.isEmpty }
@@ -306,7 +328,6 @@ class Relay: ObservableObject {
   @State var docker = false
   @AppStorage("localOnly") var localOnly = false
   @AppStorage("proxy") var proxy = ""
-  @State var deleting: FileRow?
   @State var settings = false
   @State var confirm = false
   var body: some Scene {
@@ -358,7 +379,7 @@ class Relay: ObservableObject {
               Spacer()
               Link(
                 "源代码 · AGPLv3",
-                destination: URL(string: "https://github.com/M0Yi/LinkPort/tree/v1.2.0")!)
+                destination: URL(string: "https://github.com/M0Yi/LinkPort/tree/v1.2.1")!)
               Text("任务 " + String(r.files.count))
             }.font(.callout)
             if !r.saveError.isEmpty { Text(r.saveError).foregroundStyle(.red) }
@@ -403,41 +424,30 @@ class Relay: ObservableObject {
               }.frame(maxWidth: .infinity, maxHeight: .infinity).background(
                 .quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 14))
             } else {
-              ScrollView {
-                LazyVStack {
-                  ForEach(r.files) { f in
-                    HStack {
-                      Image(systemName: "film").foregroundStyle(.teal)
-                      VStack(alignment: .leading, spacing: 5) {
-                        Text(f.name).bold().lineLimit(1)
-                        Text(
-                          f.size + "  ·  "
-                            + (r.failures[f.id]
-                              ?? (f.identity.isEmpty || r.live.contains(f.id)
-                                ? f.url : "等待恢复 · " + f.source))
-                        ).lineLimit(1).font(.caption).foregroundStyle(.secondary).textSelection(
-                          .enabled)
-                      }
-                      Spacer()
-                      Group {
-                        if f.identity.isEmpty {
-                          Button("刷新预览") { r.preview(f.source) }
-                          Button("复制地址") { r.copy(f.url) }
-                        } else if r.live.contains(f.id) {
-                          Button(r.copied == f.url ? "再次复制" : "复制地址") { r.copy(f.url) }
-                        } else {
-                          Button("恢复") {
-                            r.input = f.source
-                            r.extract(proxy)
-                          }.disabled(!r.ready)
-                        }
-                        Button {
-                          deleting = f
-                        } label: {
-                          Image(systemName: "trash")
-                        }.help("移除任务")
-                      }.disabled(r.busy)
-                    }.padding(12).background(.background, in: RoundedRectangle(cornerRadius: 10))
+              TaskList(scope: "本机", items: r.files, locked: r.busy, remove: r.remove) { f in
+                Image(systemName: "film").foregroundStyle(.teal)
+                VStack(alignment: .leading, spacing: 5) {
+                  Text(f.name).bold().lineLimit(1)
+                  Text(
+                    f.size + "  ·  "
+                      + (r.failures[f.id]
+                        ?? (f.identity.isEmpty || r.live.contains(f.id)
+                          ? f.url : "等待恢复 · " + f.source))
+                  ).lineLimit(1).font(.caption).foregroundStyle(.secondary).textSelection(
+                    .enabled)
+                }
+                Spacer()
+                Group {
+                  if f.identity.isEmpty {
+                    Button("刷新预览") { r.preview(f.source) }
+                    Button("复制地址") { r.copy(f.url) }
+                  } else if r.live.contains(f.id) {
+                    Button(r.copied == f.url ? "再次复制" : "复制地址") { r.copy(f.url) }
+                  } else {
+                    Button("恢复") {
+                      r.input = f.source
+                      r.extract(proxy)
+                    }.disabled(!r.ready)
                   }
                 }
               }
@@ -450,14 +460,6 @@ class Relay: ObservableObject {
           }.padding(24).frame(minWidth: 640, minHeight: 490).tint(.teal)
             .alert("停止中转会暂停下载，账号和任务会保留。", isPresented: $confirm) {
               Button("停止", role: .destructive) { r.stop() }
-              Button("取消", role: .cancel) {}
-            }
-            .alert(
-              "移除后该任务的中转地址将失效",
-              isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-              presenting: deleting
-            ) { f in
-              Button("移除", role: .destructive) { r.remove(f) }
               Button("取消", role: .cancel) {}
             }
         }

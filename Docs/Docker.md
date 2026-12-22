@@ -1,6 +1,6 @@
 # 在 NAS 上运行 LinkPort 1.2.0
 
-[Mac 通用版](https://github.com/M0Yi/LinkPort/releases/download/v1.2.0/LinkPort-1.2.0-macOS-universal.dmg) · [所有附件与校验值](https://github.com/M0Yi/LinkPort/releases/tag/v1.2.0)
+[Mac 通用版](https://github.com/M0Yi/LinkPort/releases/download/v1.2.1/LinkPort-1.2.1-macOS-universal.dmg) · [容器附件与校验值](https://github.com/M0Yi/LinkPort/releases/tag/v1.2.0)
 
 Mac 负责控制，容器负责访问 Telegram 和提供文件流，下载器负责把文件保存到磁盘。Mac 可以在任务交给 NAS 上的下载器后退出或关机。如果下载器本身运行在 Mac 上，关机后该下载器也会停。
 
@@ -64,6 +64,8 @@ docker compose exec linkport /linkport pair
 Mac 只保存主机地址。再次打开 Mac 客户端时需要重新输入配对码，Telegram 授权保存在容器数据卷内。只有在 Telegram 会话过期或被撤销时才需再次授权。
 
 ## 3. 服务与数据
+
+Mac 客户端 1.2.1 可以批量管理现有 Docker 1.2.0 容器的任务。勾选多项后点「删除所选」，或点「全选」「清空全部」。清空只处理当前容器在确认框打开时列出的任务，不影响本机列表。删除会撤销后续下载请求使用的链接，已完成的删除无法回滚。网络中断时请先刷新，再处理剩余任务。
 
 | 操作 | 结果 |
 | --- | --- |

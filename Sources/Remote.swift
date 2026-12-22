@@ -5,7 +5,10 @@ import SwiftUI
 struct RemoteTask: Decodable, Identifiable {
   let id, Name, Size, Source, Failure: String
   let Live: Bool
-  enum CodingKeys: String, CodingKey { case id = "ID", Name, Size, Source, Failure, Live }
+  enum CodingKeys: String, CodingKey {
+    case id = "ID"
+    case Name, Size, Source, Failure, Live
+  }
   var sizeLabel: String {
     ByteCountFormatter.string(fromByteCount: Int64(Size) ?? 0, countStyle: .file)
   }
@@ -92,16 +95,69 @@ final class Pin: NSObject, URLSessionDelegate, URLSessionTaskDelegate, @unchecke
     copied = item.id
     note = "已复制容器下载地址"
   }
-  func request(_ action: String, _ value: String = "") {
-    guard let session = session, !waiting,
-      let url = URL(string: "https://" + host + ":18788/v1/control")
-    else { return }
-    let current = epoch
+  private func controlRequest(_ url: URL, _ action: String, _ value: String) -> URLRequest {
     var req = URLRequest(url: url, timeoutInterval: 12)
     req.httpMethod = "POST"
     req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
     req.setValue("application/json", forHTTPHeaderField: "Content-Type")
     req.httpBody = try? JSONEncoder().encode(["Action": action, "Value": value])
+    return req
+  }
+
+  // The 1.2.0 container accepts one ID at a time. Only use the confirmed IDs,
+  // never a new row that appeared during the batch.
+  func remove(_ ids: Set<String>) {
+    guard let session, !waiting, let initial = state, !initial.Busy, initial.Prompt.isEmpty,
+      let url = URL(string: "https://" + host + ":18788/v1/control")
+    else { return }
+    let targets = initial.Tasks.map(\.id).filter(ids.contains)
+    guard !targets.isEmpty else { return }
+    let current = epoch
+    waiting = true
+    Task {
+      defer { if current == epoch { waiting = false } }
+      var completed = 0
+      var skipped = 0
+      do {
+        for id in targets {
+          guard current == epoch else { return }
+          if state?.Tasks.contains(where: { $0.id == id }) != true {
+            skipped += 1
+            continue
+          }
+          note = "正在删除容器任务 · \(completed + skipped) / \(targets.count)"
+          var (data, response) = try await session.data(for: controlRequest(url, "remove", id))
+          guard current == epoch else { return }
+          // A 409 can mean a second controller removed the same task, or the relay is busy.
+          let conflict = (response as? HTTPURLResponse)?.statusCode == 409
+          if conflict {
+            (data, response) = try await session.data(for: controlRequest(url, "status", ""))
+            guard current == epoch else { return }
+          }
+          guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            throw URLError(.badServerResponse)
+          }
+          let result = try JSONDecoder().decode(RemoteStatus.self, from: data)
+          state = result
+          guard !result.Tasks.contains(where: { $0.id == id }),
+            !result.Message.contains("无法保存")
+          else { throw URLError(.cannotWriteToFile) }
+          if copied == id { copied = "" }
+          if conflict { skipped += 1 } else { completed += 1 }
+        }
+        note = "已删除 \(completed) 项容器任务" + (skipped > 0 ? "，另有 \(skipped) 项已被移除" : "")
+      } catch {
+        guard current == epoch else { return }
+        note = "删除中断，已确认 \(completed + skipped) / \(targets.count) 项。请刷新任务列表后重试。"
+      }
+    }
+  }
+  func request(_ action: String, _ value: String = "") {
+    guard let session = session, !waiting,
+      let url = URL(string: "https://" + host + ":18788/v1/control")
+    else { return }
+    let current = epoch
+    let req = controlRequest(url, action, value)
     if action == "add" { pending = value }
     if action == "stop" { pending = "" }
     waiting = true
@@ -143,7 +199,6 @@ final class Pin: NSObject, URLSessionDelegate, URLSessionTaskDelegate, @unchecke
 }
 struct DockerPanel: View {
   @ObservedObject var client: Remote
-  @State private var removing: RemoteTask?
   @State private var stopping = false
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
@@ -152,8 +207,8 @@ struct DockerPanel: View {
         Spacer()
         Link(
           "部署指南",
-          destination: URL(string: "https://github.com/M0Yi/LinkPort/blob/v1.2.0/Docs/Docker.md")!)
-        if client.state != nil { Button("断开连接") { client.disconnect() } }
+          destination: URL(string: "https://github.com/M0Yi/LinkPort/blob/v1.2.1/Docs/Docker.md")!)
+        if client.state != nil { Button("断开连接") { client.disconnect() }.disabled(client.waiting) }
       }
       if let st = client.state {
         HStack {
@@ -195,31 +250,21 @@ struct DockerPanel: View {
               client.link.isEmpty)
           }.controlSize(.large).disabled(client.waiting || st.Busy)
         }
-        Text("容器任务 · " + String(st.Tasks.count)).font(.headline)
-        ScrollView {
-          LazyVStack(spacing: 8) {
-            ForEach(st.Tasks) { f in
-              HStack {
-                Image(systemName: "film").foregroundStyle(.teal)
-                VStack(alignment: .leading, spacing: 4) {
-                  Text(f.Name).bold().lineLimit(1)
-                  Text(
-                    f.sizeLabel + " · "
-                      + (f.Failure.isEmpty ? (f.Live ? "可下载" : "等待恢复") : f.Failure)
-                  ).font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                if f.Live { Button(client.copied == f.id ? "再次复制" : "复制地址") { client.copy(f) } }
-                if st.Running { Button("重新解析") { client.request("add", f.Source) } }
-                Button {
-                  removing = f
-                } label: {
-                  Image(systemName: "trash")
-                }
-              }.disabled(client.waiting || st.Busy).padding(10).background(
-                .background, in: RoundedRectangle(cornerRadius: 10))
-            }
+        TaskList(
+          scope: "容器 " + client.host, items: st.Tasks,
+          locked: client.waiting || st.Busy || !st.Prompt.isEmpty, remove: client.remove
+        ) { f in
+          Image(systemName: "film").foregroundStyle(.teal)
+          VStack(alignment: .leading, spacing: 4) {
+            Text(f.Name).bold().lineLimit(1)
+            Text(
+              f.sizeLabel + " · "
+                + (f.Failure.isEmpty ? (f.Live ? "可下载" : "等待恢复") : f.Failure)
+            ).font(.caption).foregroundStyle(.secondary)
           }
+          Spacer()
+          if f.Live { Button(client.copied == f.id ? "再次复制" : "复制地址") { client.copy(f) } }
+          if st.Running { Button("重新解析") { client.request("add", f.Source) } }
         }
       } else {
         VStack(alignment: .leading, spacing: 14) {
@@ -246,14 +291,6 @@ struct DockerPanel: View {
         .foregroundStyle(.secondary)
     }.alert("停止容器中转会中断下载，保留账号与任务。", isPresented: $stopping) {
       Button("停止", role: .destructive) { client.request("stop") }
-      Button("取消", role: .cancel) {}
-    }
-    .alert(
-      "从容器移除该任务并撤销地址？",
-      isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-      presenting: removing
-    ) { f in
-      Button("移除", role: .destructive) { client.request("remove", f.id) }
       Button("取消", role: .cancel) {}
     }
   }

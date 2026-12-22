@@ -1,4 +1,4 @@
-## [⬇️ 下载 LinkPort 1.2.0 for Mac（通用版 DMG）](https://github.com/M0Yi/LinkPort/releases/download/v1.2.0/LinkPort-1.2.0-macOS-universal.dmg)
+## [⬇️ 下载 LinkPort 1.2.1 for Mac（通用版 DMG）](https://github.com/M0Yi/LinkPort/releases/download/v1.2.1/LinkPort-1.2.1-macOS-universal.dmg)
 
 **Docker / NAS**　[Docker Hub](https://hub.docker.com/r/mymoyi/linkport) · [部署与配对](Docs/Docker.md) · [Compose 配置](compose.yaml) · [离线镜像](https://github.com/M0Yi/LinkPort/releases/tag/v1.2.0)
 
@@ -8,7 +8,7 @@ docker pull mymoyi/linkport:1.2.0
 
 适用于 macOS 13 及以上，支持 Apple 芯片和 Intel。打开 DMG，将 LinkPort 拖入「应用程序」即可安装。
 
-本版未经 Apple 公证，首次打开可能遇到安全提示。[查看安装说明与 SHA-256 校验值](https://github.com/M0Yi/LinkPort/releases/tag/v1.2.0)
+本版未经 Apple 公证，首次打开可能遇到安全提示。[查看安装说明与 SHA-256 校验值](https://github.com/M0Yi/LinkPort/releases/tag/v1.2.1)
 
 ---
 
@@ -19,6 +19,16 @@ docker pull mymoyi/linkport:1.2.0
 [English](Docs/English.md) · [许可说明](Docs/License.zh-CN.md) · [安全与隐私](SECURITY.md) · [参与贡献](CONTRIBUTING.md)
 
 在 Telegram 里复制视频消息链接，在 LinkPort 点「提取并复制」，再到 Mac 下载器或同一子网的 NAS 上粘贴地址。LinkPort 负责获取媒体，文件和下载进度由下载器管理。
+
+## 批量管理任务
+
+Mac 客户端 1.2.1 的本机和 Docker 列表都支持多选。Docker 1.2.0 可继续使用，无需升级容器。
+
+- 勾选任务左侧的复选框，点「删除所选」。点「取消选择」可撤销勾选。
+- 「全选」包含当前列表中未滚动到的任务，再点「取消全选」即可清除选择。
+- 「清空全部」作用于当前列表，确认框会列出本机或容器地址及任务数量。即使只勾选了部分任务，清空仍会移除该列表的全部任务。确认时新加入、未在清单中的任务会保留。
+
+删除会撤销对应的中转地址，可能影响后续分段请求和续传。操作不删除 Telegram 消息、下载器里的文件或登录信息。本机和容器列表分开管理，删除容器任务会同步到其他连接该容器的客户端。Docker 模式逐项执行，中途断开时请先刷新再重试。
 
 ## 让 NAS 接管中转
 

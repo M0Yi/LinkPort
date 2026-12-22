@@ -1,4 +1,4 @@
-# LinkPort 1.2.0 · Notices
+# LinkPort 1.2.1 · Notices
 
 Copyright © 2026 LinkPort contributors. SPDX-License-Identifier: AGPL-3.0-only.
 
@@ -23,7 +23,7 @@ Changes by LinkPort contributors on 2026-12-21, relative to the tag above:
   scope, serve individual files at stable paths, check media identity and cap ranges.
 - Engine/app/dl/*_test.go — added scope, byte range and restart tests for these changes.
 
-Get the source and build scripts at https://github.com/M0Yi/LinkPort/tree/v1.2.0 .
+Get the source and build scripts at https://github.com/M0Yi/LinkPort/tree/v1.2.1 .
 Run bash Scripts/prepare.sh to assemble the complete modified main module.
 If you serve a modified build, update the source links in the app and relay
 to point to the corresponding source of your version and retain notices.
