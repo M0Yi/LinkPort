@@ -22,15 +22,15 @@ import Foundation
     client.pair = pair
     client.connect()
     try await waitForReply()
-    precondition(client.state?.Authorized == false, client.note)
+    precondition(client.state?.Authorized == false, client.note.english)
     client.request("login")
     try await waitForReply()
     for p in ["LPPHONE", "LPCODE", "LPPASS"] {
-      precondition(client.state?.Prompt == p, client.note)
+      precondition(client.state?.Prompt == p, client.note.english)
       client.request("answer", "mock")
       try await waitForReply()
     }
-    precondition(client.state?.Running == true, client.note)
+    precondition(client.state?.Running == true, client.note.english)
     client.request("add", "https://t.me/test/123")
     try await waitForReply()
     let id = client.state!.Tasks.first!.id
@@ -75,7 +75,8 @@ import Foundation
     client.state = stale
     client.remove(Set(stale.Tasks.map(\.id)))
     try await waitForReply()
-    precondition(client.note.contains("已删除 1 项") && client.note.contains("另有 1 项"))
+    precondition(client.note.english == "Deleted 1 Docker task. Already removed: 1.")
+    precondition(client.note.chinese.contains("已删除 1 项") && client.note.chinese.contains("另有 1 项"))
     client.request("status")
     try await waitForReply()
     precondition(client.state!.Tasks.isEmpty)

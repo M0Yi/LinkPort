@@ -22,6 +22,7 @@ struct TaskSelection {
 }
 
 struct TaskList<Item: Identifiable, Content: View>: View where Item.ID == String {
+  let l: InterfaceLanguage
   let scope: String
   let items: [Item]
   let locked: Bool
@@ -36,18 +37,22 @@ struct TaskList<Item: Identifiable, Content: View>: View where Item.ID == String
     let all = !ids.isEmpty && checked == ids
     VStack(spacing: 10) {
       HStack(spacing: 12) {
-        Button(all ? "取消全选" : "全选") {
+        Button(all ? l(.none) : l(.all)) {
           selection.toggleAll(ids)
         }.disabled(ids.isEmpty)
         if !checked.isEmpty && !all {
-          Button("取消选择") { selection.selected.removeAll() }
+          Button(l(.deselect)) { selection.selected.removeAll() }
         }
-        Text("已选 \(checked.count) / \(ids.count)").monospacedDigit().foregroundStyle(.secondary)
+        Text(
+          l(
+            Message(
+              "\(checked.count) of \(ids.count) selected", "已选 \(checked.count) / \(ids.count)"))
+        ).monospacedDigit().foregroundStyle(.secondary)
         Spacer()
-        Button("删除所选", role: .destructive) {
+        Button(l(.removeSelected), role: .destructive) {
           selection.prepare(ids)
         }.disabled(checked.isEmpty)
-        Button("清空全部", role: .destructive) {
+        Button(l(.clear), role: .destructive) {
           selection.prepare(ids, clear: true)
         }.disabled(ids.isEmpty)
       }
@@ -56,7 +61,7 @@ struct TaskList<Item: Identifiable, Content: View>: View where Item.ID == String
           ForEach(items) { item in
             HStack(spacing: 10) {
               Toggle(
-                "选择任务",
+                l(.selectRow),
                 isOn: Binding(
                   get: { selection.selected.contains(item.id) },
                   set: {
@@ -73,7 +78,7 @@ struct TaskList<Item: Identifiable, Content: View>: View where Item.ID == String
                 selection.confirmation = Removal(ids: [item.id], clear: false)
               } label: {
                 Image(systemName: "trash")
-              }.help("删除此任务")
+              }.help(l(.removeRow))
             }.padding(10)
               .background(
                 selection.selected.contains(item.id) ? Color.teal.opacity(0.09) : Color.clear,
@@ -90,18 +95,20 @@ struct TaskList<Item: Identifiable, Content: View>: View where Item.ID == String
       .onChange(of: ids) { selection.selected.formIntersection($0) }
       .alert(
         Text(
-          "\(selection.confirmation?.clear == true ? "清空" : "删除")\(scope)的 \(selection.confirmation?.ids.count ?? 0) 项任务？"
+          l.removalTitle(
+            scope, count: selection.confirmation?.ids.count ?? 0,
+            clear: selection.confirmation?.clear == true)
         ),
         isPresented: Binding(
           get: { selection.confirmation != nil }, set: { if !$0 { selection.confirmation = nil } }),
         presenting: selection.confirmation
       ) { snapshot in
-        Button(snapshot.clear ? "清空全部" : "删除", role: .destructive) {
+        Button(snapshot.clear ? l(.clear) : l(.delete), role: .destructive) {
           if !locked { remove(snapshot.ids) }
         }
-        Button("取消", role: .cancel) { selection.confirmation = nil }
+        Button(l(.cancel), role: .cancel) { selection.confirmation = nil }
       } message: { _ in
-        Text("任务记录无法恢复，相关中转链接将失效，可能影响正在进行的下载。不会删除下载器中的文件、Telegram 原消息或登录信息。")
+        Text(l(.warning))
       }
   }
 }

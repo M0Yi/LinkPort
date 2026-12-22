@@ -3,9 +3,26 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p .build
-sed '/^@main/,$d;s/NSPasteboard.general/NSPasteboard(name: NSPasteboard.Name("local.linkport.persistcheck"))/' Sources/LinkPort.swift > .build/check.swift
+cat Sources/Language.swift > .build/check.swift
+sed '/^@main/,$d;s/NSPasteboard.general/NSPasteboard(name: NSPasteboard.Name("local.linkport.persistcheck"))/' Sources/LinkPort.swift >> .build/check.swift
 sed '/^struct TaskList</,$d' Sources/TaskList.swift >> .build/check.swift
 cat >>.build/check.swift <<'SWIFT'
+for id in ["zh", "zh-Hans-CN", "zh-Hant-TW", "zh_HK", "ZH-cn"] {
+  assert(InterfaceLanguage.resolve(.system, preferred: [id, "en"]) == .chinese)
+}
+for ids in [[], ["en"], ["ja-JP","zh-Hans"], ["fr"], ["zhx"]] {
+  assert(InterfaceLanguage.resolve(.system, preferred: ids) == .english)
+}
+let en = InterfaceLanguage.resolve(.english, preferred: ["zh"])
+let zh = InterfaceLanguage.resolve(.chinese, preferred: ["en"])
+assert(en(.system) == "Follow System" && zh(.system) == "跟随系统")
+assert(en(.backend("正在解析，剩余 12 项")) == "Resolving media · 12 remaining")
+assert(en(.backend("LPERR \"不支持此文件类型\"")) == "Unsupported file type.")
+assert(zh(.backend("PHONE_CODE_EXPIRED")) == "验证码已过期。")
+assert(en(.backend("RPC 456")) == "RPC 456")
+assert(en.removalTitle("Docker", count: 1, clear: false) == "Delete 1 task from Docker?")
+assert(zh.removalTitle("本机", count: 3, clear: true) == "清空本机的 3 项任务？")
+print("System languages / English fallback / overrides / relay messages passed")
 let ids=Set((0..<300).map(String.init))
 var list=TaskSelection()
 list.prepare(ids)
@@ -59,7 +76,7 @@ second.remove(Set(second.files.map(\.id)))
 assert(second.ready && Relay(folder:folder).files.isEmpty)
 let blocked=Relay(folder:folder)
 blocked.files=added
-blocked.saveError="read-only"
+blocked.saveError = .saveFailure
 blocked.remove(Set(added.map(\.id)))
 assert(blocked.files.count==4)
 let active=Relay(folder:folder)
@@ -72,6 +89,7 @@ active.remove([added[1].id,added[3].id])
 pipe.fileHandleForWriting.closeFile()
 let revoked=String(decoding:pipe.fileHandleForReading.readDataToEndOfFile(),as:UTF8.self)
 assert(Set(revoked.components(separatedBy:"\n").filter{!$0.isEmpty})==[added[1].id,added[3].id])
+assert(en(active.status) == "Deleted 2 local tasks." && zh(active.status) == "已删除 2 项本机任务")
 assert(active.live==[added[0].id,added[2].id])
 print("Selection / cancel / clear / persistence / restart / scoped revocation passed")
 SWIFT

@@ -1,3 +1,11 @@
+# Contributing to LinkPort
+
+1. Branch from main. Include reproduction steps, the macOS version and expected behavior. Use synthetic examples.
+2. Edit SwiftUI in [Sources](Sources). Provide English and Simplified Chinese for new interface text. Test both overrides and the system default. For engine changes, edit full Go files in [Engine](Engine), preserve upstream notices and date your changes. The build regenerates `.build`.
+3. Run `bash Scripts/test.sh` and `bash Scripts/build.sh`. For relay changes, check loopback and LAN transfers, stopping, restoring and resuming. Run `bash Tests/integration.sh` for Docker control changes.
+4. Keep each pull request focused. Describe what you tested and confirm you can contribute under [AGPL-3.0-only](LICENSE).
+5. Exclude preferences, sessions, task lists, live URLs, media and build artifacts. See [Security](SECURITY.md) for private reports.
+
 # 参与 LinkPort
 
 1. 从 main 创建分支。说明问题、复现步骤、macOS 版本和预期结果，使用模拟数据。

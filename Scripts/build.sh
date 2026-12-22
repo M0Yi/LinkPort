@@ -10,6 +10,7 @@ mkdir -p "$out/MacOS" "$out/Resources"
   GOWORK=off go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w" -o "$out/MacOS/engine" .
 )
 xcrun swiftc -parse-as-library -O Sources/*.swift -o "$out/MacOS/LinkPort"
+cp -R Resources/*.lproj "$out/Resources/"
 cp Resources/Info.plist "$out/"
 cp Resources/AppIcon.icns LICENSE NOTICE.md "$out/Resources/"
 plutil -lint "$out/Info.plist"

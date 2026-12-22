@@ -1,12 +1,12 @@
-# 在 NAS 上运行 LinkPort 1.2.0
+# Run LinkPort 1.2.0 on a NAS
 
-[Mac 通用版](https://github.com/M0Yi/LinkPort/releases/download/v1.2.1/LinkPort-1.2.1-macOS-universal.dmg) · [容器附件与校验值](https://github.com/M0Yi/LinkPort/releases/tag/v1.2.0)
+[简体中文](Docker.zh-CN.md) · [Mac app](https://github.com/M0Yi/LinkPort/releases/download/v1.3.0/LinkPort-1.3.0-macOS-universal.dmg) · [Offline images and checksums](https://github.com/M0Yi/LinkPort/releases/tag/v1.2.0)
 
-Mac 负责控制，容器负责访问 Telegram 和提供文件流，下载器负责把文件保存到磁盘。Mac 可以在任务交给 NAS 上的下载器后退出或关机。如果下载器本身运行在 Mac 上，关机后该下载器也会停。
+The Mac controls the relay. The container retrieves media from Telegram and streams it to your download manager. If the download manager also runs on your NAS, you can shut down the Mac after handing off the URL. A download manager running on the Mac still needs it awake.
 
-## 1. 从 Docker Hub 部署
+## 1. Deploy from Docker Hub
 
-在运行 Docker Engine 和 Compose v2 的 NAS 或 Linux 主机上选择一个空目录，执行以下命令。无需手动判断 CPU。支持 linux/amd64 和 linux/arm64。
+Use an empty directory on your NAS or Linux host with Docker Engine and Compose v2. Docker automatically picks linux/amd64 or linux/arm64. Restrict ports 18788 and 18787 to trusted devices before starting. The Mac controller does not require Docker.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/M0Yi/LinkPort/main/compose.yaml -o compose.yaml
@@ -15,20 +15,20 @@ docker compose up -d
 docker compose exec linkport /linkport pair
 ```
 
-将最后一条命令输出的配对码保密，直接前往第 2 步。[Docker Hub](https://hub.docker.com/r/mymoyi/linkport) 同时提供 `mymoyi/linkport:latest` 和 `mymoyi/linkport:1.2.0`。配置文件固定使用版本标签。若只需拉取镜像，使用 `docker pull mymoyi/linkport:1.2.0`。
+Keep the pairing code private and continue to step 2. [Docker Hub](https://hub.docker.com/r/mymoyi/linkport) offers both `mymoyi/linkport:latest` and `mymoyi/linkport:1.2.0`. Compose pins the version. To fetch the image alone, use `docker pull mymoyi/linkport:1.2.0`.
 
-已有 v1.2.0 离线部署时，只需将原 compose.yaml 的 image 一行改为 `image: mymoyi/linkport:1.2.0`。保留原项目目录、卷名、端口和代理配置，等下载完成后执行 `docker compose pull` 和 `docker compose up -d`。容器重建时会短暂中断中转。不要删除原数据卷。
+For an existing offline 1.2.0 deployment, change only the image line in compose.yaml to `image: mymoyi/linkport:1.2.0`. Keep the project directory, volume, ports and proxy settings. Wait for downloads to finish, then run `docker compose pull` followed by `docker compose up -d`. Recreating the container briefly interrupts service. Keep the data volume.
 
-### 备选方式：离线加载 v1.2.0
+### Offline installation
 
-在运行 Docker 的 **NAS 或 Linux 主机** 上查看 `uname -m`，按下表下载一个镜像和 [compose.yaml](https://github.com/M0Yi/LinkPort/releases/download/v1.2.0/compose.yaml)。不需要在 Mac 上安装 Docker。
+Check `uname -m` on the Docker host. Download the matching image, [compose.yaml](https://github.com/M0Yi/LinkPort/releases/download/v1.2.0/compose.yaml) and [SHA256SUMS](https://github.com/M0Yi/LinkPort/releases/download/v1.2.0/SHA256SUMS).
 
-| 主机输出 | 下载 |
+| Host CPU | Image |
 | --- | --- |
-| x86_64 / amd64（Intel、AMD） | [Docker AMD64](https://github.com/M0Yi/LinkPort/releases/download/v1.2.0/LinkPort-1.2.0-docker-amd64.tar.gz) |
-| aarch64 / arm64（64 位 ARM） | [Docker ARM64](https://github.com/M0Yi/LinkPort/releases/download/v1.2.0/LinkPort-1.2.0-docker-arm64.tar.gz) |
+| x86_64 or amd64 (Intel and AMD) | [AMD64](https://github.com/M0Yi/LinkPort/releases/download/v1.2.0/LinkPort-1.2.0-docker-amd64.tar.gz) |
+| aarch64 or arm64 (64-bit ARM) | [ARM64](https://github.com/M0Yi/LinkPort/releases/download/v1.2.0/LinkPort-1.2.0-docker-arm64.tar.gz) |
 
-使用 Docker Engine 和 Compose v2。在一个空目录中执行以下命令可自动选择架构、下载和核对文件。默认只需要在可信局域网中使用，不要转发公网端口。
+On an internet-connected Linux host, the following script selects the architecture, downloads and checks the files, then starts the relay.
 
 ```sh
 (
@@ -52,32 +52,40 @@ docker compose exec linkport /linkport pair
 )
 ```
 
-离线部署时，把文件复制到同一目录，执行 `docker load -i 镜像文件名.tar.gz`，然后执行 `docker compose up -d`。若偏好源码构建，可在 v1.2.0 源码根目录运行 `docker build -t linkport:1.2.0 .` 和 `docker compose up -d`。
+For a disconnected host, transfer the verified files together, run `docker load -i image-file.tar.gz` with the actual filename, then `docker compose up -d`. To build locally from the v1.2.0 source tree, run `docker build -t linkport:1.2.0 .` followed by `docker compose up -d` with that version’s Compose file.
 
-## 2. 在 Mac 上配对
+## 2. Pair from your Mac
 
-1. 在 NAS 的部署目录运行 `docker compose exec linkport /linkport pair`。如果上一段命令已返回以 `LP1:` 开头的字符串，直接使用即可。配对码包含管理权限，避免截图或发到聊天中。
-2. 打开 Mac 上的 LinkPort 1.2，选择 **Docker**。输入 NAS 局域网 IPv4 地址或主机名，不带协议、路径或端口。粘贴完整配对码，点击「连接容器」。
-3. 首次使用选择「验证码授权」，依次输入带区号的手机号、Telegram 验证码及需要时的两步验证密码。容器与 Mac 的本机模式分别授权，不上传本机 Telegram 会话。可用「刷新」查看当前状态。
-4. 容器中转启动后，粘贴有权下载的 Telegram 消息链接并点击「提取并复制」。将生成的 HTTP 地址粘贴到能访问该 NAS 地址的下载器中。容器模式使用授权账号读取原消息，不使用网页预览。
+1. Use the complete `LP1:` code from step 1 or run `docker compose exec linkport /linkport pair` in the deployment directory. This code grants admin access. Keep it out of screenshots and chat messages.
+2. In LinkPort for Mac, select **Docker**. Enter the NAS hostname or LAN IPv4 address without a scheme, path or port. Paste the pairing code and click **Connect**.
+3. Choose **Sign In with Code**. Enter your phone number with country code, Telegram code and two-step password if required. The container signs in separately and receives no local Telegram session. Click **Refresh** to check its status.
+4. With the relay running, paste a Telegram message link you have permission to download and choose **Get Link & Copy**. Paste the HTTP URL into a download manager that can reach the NAS. Docker mode uses the signed-in account to fetch the original message. Public web previews are available in local mode.
 
-Mac 只保存主机地址。再次打开 Mac 客户端时需要重新输入配对码，Telegram 授权保存在容器数据卷内。只有在 Telegram 会话过期或被撤销时才需再次授权。
+The Mac remembers the host. Enter the pairing code again after reopening LinkPort. The container stores its Telegram session in the data volume. Sign in again if Telegram expires or revokes the session.
 
-## 3. 服务与数据
+## 3. Manage the service
 
-Mac 客户端 1.2.1 可以批量管理现有 Docker 1.2.0 容器的任务。勾选多项后点「删除所选」，或点「全选」「清空全部」。清空只处理当前容器在确认框打开时列出的任务，不影响本机列表。删除会撤销后续下载请求使用的链接，已完成的删除无法回滚。网络中断时请先刷新，再处理剩余任务。
+Mac 1.3.0 works with Docker 1.2.0. The **Language** menu controls both panels, including container status and prompts. Choose **Delete Selected**, **Select All** or **Clear All** to manage tasks. Clearing applies to tasks in the current container when the confirmation opens. Local tasks stay intact. Deletions revoke links for future requests and cannot be undone. Refresh after a network interruption to check remaining tasks.
 
-| 操作 | 结果 |
+| Action | Effect |
 | --- | --- |
-| 断开连接、退出 Mac 客户端 | 容器和中转继续运行 |
-| 停止中转 | 中断传输，保留控制服务、授权与任务，不会自动启动中转 |
-| 启动中转 | 重新解析并核对保存的媒体，原主机地址和任务路径不变时可在下载器里继续 |
-| 重新解析 | 刷新媒体引用，文件身份变更会拒绝续传 |
-| 移除任务 | 撤销后续请求，不删除下载器里的文件 |
-| Docker 重启 | 从数据卷恢复上次的启停状态，原先运行时会尝试恢复任务 |
+| Disconnect or quit LinkPort | The container and relay keep running. |
+| Stop Relay | Transfers stop. The control service, session and tasks remain. Start the relay manually to resume. |
+| Start Relay | The relay fetches and checks saved media. Compatible downloaders can resume if the host and path stay the same. |
+| Refresh Link | Refreshes the media reference and refuses to resume a changed file. |
+| Delete a task | Revokes future requests. Files saved by the download manager remain. |
+| Restart Docker | Restores the previous relay state from the volume and attempts to restore tasks if it was running. |
 
-**网络与权限**　管理接口为 TCP 18788，使用 TLS 1.3 和证书指纹校验。下载端口为 TCP 18787（映射至容器 18789），按随机任务路径提供明文 HTTP。容器内部的 127.0.0.1:18787 仅服务于内部引擎。请使用提供的桥接配置，勿使用 host 网络。默认端口映射绑定主机所有地址，请用主机防火墙将管理端口限制到可信 Mac，将下载端口限制到可信下载器。不要在公网直接发布。下载链接和管理配对码请分别保管。
+### Network access
 
-**数据卷**　Compose 使用命名卷 linkport-data 挂载 /data，容器进程 UID/GID 为 10001。保留相同的 Compose 项目名与数据卷，更新前备份。删除卷会清除配对、会话和任务。配对码泄露时，先停止容器，保护数据卷，在离线状态下仅移除卷中的 control.json，再启动并获取新码。若会话泄露，请同时在 Telegram 设备管理中撤销它。
+TCP 18788 uses TLS 1.3 with certificate pinning for control. TCP 18787 maps to container port 18789 for plain HTTP downloads at random task paths. The engine uses 127.0.0.1:18787 inside the container. Keep the provided bridge network. The default port mappings bind to all host addresses. Use the host firewall to allow only trusted Macs on the control port and trusted downloaders on the file port. Avoid public exposure. Keep download links separate from the admin code.
 
-**故障排查**　先检查 `docker compose ps`、`docker compose logs --tail 30` 和 NAS 出站网络。若需要代理，在部署目录的 .env 设置 `LINKPORT_PROXY=socks5://代理主机:端口` 后重新运行 `docker compose up -d`。代理主机必须能从容器访问。连接中断后可在 Mac 上刷新、重新配对或启动中转。建议固定 NAS 局域网 IP；若发生变化，使用新地址连接并在下载器中替换链接。
+### Storage and credential rotation
+
+Compose mounts the named volume `linkport-data` at `/data`. The container runs as UID/GID 10001. Back up the volume before upgrades and retain the Compose project and volume names. Removing the volume erases pairing, sessions and tasks.
+
+If the pairing code leaks, stop the container, secure the volume, remove only `control.json` from the offline volume, restart and retrieve a new code. If the Telegram session leaks, also revoke it in Telegram’s Devices settings.
+
+### Troubleshooting
+
+Check `docker compose ps`, `docker compose logs --tail 30` and outbound network access. To configure a proxy, set `LINKPORT_PROXY=socks5://host:port` in the deployment directory’s `.env` and run `docker compose up -d`. Use a host reachable from the container. After a disconnection, refresh, pair again or start the relay from the Mac. Prefer a stable NAS IP. If it changes, reconnect and replace the URL in your download manager.

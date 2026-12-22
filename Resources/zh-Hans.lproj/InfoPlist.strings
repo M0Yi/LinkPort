@@ -1,0 +1,1 @@
+"NSLocalNetworkUsageDescription" = "LinkPort 需要连接你指定的 Docker 中转服务，并向同一网络的下载器提供文件。";

@@ -1,5 +1,7 @@
 # LinkPort 许可说明
 
+[English](License.md)
+
 项目采用 GNU Affero General Public License 第 3 版（AGPL-3.0-only）。[英文协议全文](../LICENSE) 是适用条款。本页仅帮助阅读，不增减许可条件。
 
 ## 可使用的内容

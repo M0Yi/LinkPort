@@ -9,9 +9,6 @@ struct RemoteTask: Decodable, Identifiable {
     case id = "ID"
     case Name, Size, Source, Failure, Live
   }
-  var sizeLabel: String {
-    ByteCountFormatter.string(fromByteCount: Int64(Size) ?? 0, countStyle: .file)
-  }
 }
 struct RemoteStatus: Decodable {
   let Authorized, Running, Active, Busy: Bool
@@ -49,7 +46,7 @@ final class Pin: NSObject, URLSessionDelegate, URLSessionTaskDelegate, @unchecke
   @Published var pair = ""
   @Published var link = ""
   @Published var answer = ""
-  @Published var note = ""
+  @Published var note: Message = .empty
   @Published var copied = ""
   @Published var state: RemoteStatus?
   @Published var waiting = false
@@ -65,7 +62,7 @@ final class Pin: NSObject, URLSessionDelegate, URLSessionTaskDelegate, @unchecke
         $0.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil
       })
     else {
-      note = "请填写主机名或 IPv4 地址，以及容器生成的完整配对码。"
+      note = .badPair
       return
     }
     session = URLSession(configuration: .ephemeral, delegate: Pin(fields[1]), delegateQueue: nil)
@@ -85,7 +82,7 @@ final class Pin: NSObject, URLSessionDelegate, URLSessionTaskDelegate, @unchecke
     pending = ""
     link = ""
     copied = ""
-    note = "已断开控制连接，容器状态未改变。"
+    note = .disconnected
   }
   func copy(_ item: RemoteTask) {
     guard item.Live else { return }
@@ -93,7 +90,7 @@ final class Pin: NSObject, URLSessionDelegate, URLSessionTaskDelegate, @unchecke
     board.clearContents()
     board.setString("http://" + host + ":18787/" + item.id, forType: .string)
     copied = item.id
-    note = "已复制容器下载地址"
+    note = .remoteCopied
   }
   private func controlRequest(_ url: URL, _ action: String, _ value: String) -> URLRequest {
     var req = URLRequest(url: url, timeoutInterval: 12)
@@ -125,7 +122,9 @@ final class Pin: NSObject, URLSessionDelegate, URLSessionTaskDelegate, @unchecke
             skipped += 1
             continue
           }
-          note = "正在删除容器任务 · \(completed + skipped) / \(targets.count)"
+          note = Message(
+            "Deleting Docker tasks · \(completed + skipped) / \(targets.count)",
+            "正在删除容器任务 · \(completed + skipped) / \(targets.count)")
           var (data, response) = try await session.data(for: controlRequest(url, "remove", id))
           guard current == epoch else { return }
           // A 409 can mean a second controller removed the same task, or the relay is busy.
@@ -145,10 +144,15 @@ final class Pin: NSObject, URLSessionDelegate, URLSessionTaskDelegate, @unchecke
           if copied == id { copied = "" }
           if conflict { skipped += 1 } else { completed += 1 }
         }
-        note = "已删除 \(completed) 项容器任务" + (skipped > 0 ? "，另有 \(skipped) 项已被移除" : "")
+        note = Message(
+          "Deleted \(completed) Docker \(completed == 1 ? "task" : "tasks")."
+            + (skipped > 0 ? " Already removed: \(skipped)." : ""),
+          "已删除 \(completed) 项容器任务" + (skipped > 0 ? "，另有 \(skipped) 项已被移除" : ""))
       } catch {
         guard current == epoch else { return }
-        note = "删除中断，已确认 \(completed + skipped) / \(targets.count) 项。请刷新任务列表后重试。"
+        note = Message(
+          "Deletion interrupted. Confirmed \(completed + skipped) of \(targets.count). Refresh and try again.",
+          "删除中断，已确认 \(completed + skipped) / \(targets.count) 项。请刷新任务列表后重试。")
       }
     }
   }
@@ -161,7 +165,7 @@ final class Pin: NSObject, URLSessionDelegate, URLSessionTaskDelegate, @unchecke
     if action == "add" { pending = value }
     if action == "stop" { pending = "" }
     waiting = true
-    note = ""
+    note = .empty
     Task {
       do {
         let (data, response) = try await session.data(for: req)
@@ -171,7 +175,7 @@ final class Pin: NSObject, URLSessionDelegate, URLSessionTaskDelegate, @unchecke
         guard code == 200 else {
           if state == nil { disconnect() }
           pending = ""
-          note = code == 401 ? "配对码已失效，请重新获取。" : "操作未完成，请刷新后重试。"
+          note = code == 401 ? .pairExpired : .retry
           return
         }
         let result = try JSONDecoder().decode(RemoteStatus.self, from: data)
@@ -192,58 +196,64 @@ final class Pin: NSObject, URLSessionDelegate, URLSessionTaskDelegate, @unchecke
       } catch {
         guard current == epoch else { return }
         disconnect()
-        note = "连接失败，请核对主机、配对码和 18788 端口。"
+        note = .connectFailure
       }
     }
   }
 }
 struct DockerPanel: View {
   @ObservedObject var client: Remote
+  let l: InterfaceLanguage
   @State private var stopping = false
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       HStack {
-        Label("Docker 中转", systemImage: "server.rack").font(.title2.bold())
+        Label(l(.dockerTitle), systemImage: "server.rack").font(.title2.bold())
         Spacer()
         Link(
-          "部署指南",
-          destination: URL(string: "https://github.com/M0Yi/LinkPort/blob/v1.2.1/Docs/Docker.md")!)
-        if client.state != nil { Button("断开连接") { client.disconnect() }.disabled(client.waiting) }
+          l(.guide),
+          destination: URL(
+            string:
+              "https://github.com/M0Yi/LinkPort/blob/v1.3.0/Docs/Docker\(l == .chinese ? ".zh-CN" : "").md"
+          )!)
+        if client.state != nil {
+          Button(l(.disconnect)) { client.disconnect() }.disabled(client.waiting)
+        }
       }
       if let st = client.state {
         HStack {
           Circle().fill(st.Running ? Color.teal : Color.secondary).frame(width: 9, height: 9)
-          Text(client.host).bold()
-          Text(st.Authorized ? "已授权" : "未授权")
-          Text(st.Running ? "中转运行中" : "中转未启动")
+          Text(client.host).bold().lineLimit(1)
+          Text(st.Authorized ? l(.authorized) : l(.unauthorized))
+          Text(st.Running ? l(.running) : l(.stopped))
           Spacer()
-          Button("刷新") { client.request("status") }
+          Button(l(.refresh)) { client.request("status") }
           if st.Active {
-            Button(st.Running ? "停止中转" : "取消") { stopping = true }
+            Button(st.Running ? l(.stopRelay) : l(.cancel)) { stopping = true }
           } else if st.Authorized {
-            Button("启动中转") { client.request("start") }
+            Button(l(.startRelay)) { client.request("start") }
           } else {
-            Button("验证码授权") { client.request("login") }.buttonStyle(.borderedProminent)
+            Button(l(.signIn)) { client.request("login") }.buttonStyle(.borderedProminent)
           }
         }.disabled(client.waiting)
         if !st.Prompt.isEmpty {
           HStack {
             if st.Prompt == "LPPHONE" {
-              TextField("含国家区号的手机号", text: $client.answer)
+              TextField(l(.phone), text: $client.answer)
             } else {
               SecureField(
-                st.Prompt == "LPCODE" ? "Telegram 验证码" : "Telegram 两步验证密码", text: $client.answer)
+                st.Prompt == "LPCODE" ? l(.code) : l(.password), text: $client.answer)
             }
-            Button("提交") {
+            Button(l(.submit)) {
               client.request("answer", client.answer)
               client.answer = ""
             }.disabled(client.answer.isEmpty || client.waiting).keyboardShortcut(.defaultAction)
           }.controlSize(.large)
         } else if st.Running {
           HStack {
-            TextField("https://t.me/频道名/消息编号", text: $client.link)
-            Button("粘贴") { client.link = NSPasteboard.general.string(forType: .string) ?? "" }
-            Button("提取并复制") {
+            TextField(l(.placeholder), text: $client.link)
+            Button(l(.paste)) { client.link = NSPasteboard.general.string(forType: .string) ?? "" }
+            Button(l(.extract)) {
               client.link = client.link.trimmingCharacters(in: .whitespacesAndNewlines)
               client.request("add", client.link)
             }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent).disabled(
@@ -251,31 +261,32 @@ struct DockerPanel: View {
           }.controlSize(.large).disabled(client.waiting || st.Busy)
         }
         TaskList(
-          scope: "容器 " + client.host, items: st.Tasks,
+          l: l, scope: "Docker · " + client.host, items: st.Tasks,
           locked: client.waiting || st.Busy || !st.Prompt.isEmpty, remove: client.remove
         ) { f in
           Image(systemName: "film").foregroundStyle(.teal)
           VStack(alignment: .leading, spacing: 4) {
             Text(f.Name).bold().lineLimit(1)
             Text(
-              f.sizeLabel + " · "
-                + (f.Failure.isEmpty ? (f.Live ? "可下载" : "等待恢复") : f.Failure)
+              l.size(Int64(f.Size) ?? 0) + " · "
+                + (f.Failure.isEmpty
+                  ? (f.Live ? l(.available) : l(.waiting)) : l(.backend(f.Failure)))
             ).font(.caption).foregroundStyle(.secondary)
           }
           Spacer()
-          if f.Live { Button(client.copied == f.id ? "再次复制" : "复制地址") { client.copy(f) } }
-          if st.Running { Button("重新解析") { client.request("add", f.Source) } }
+          if f.Live { Button(client.copied == f.id ? l(.again) : l(.copy)) { client.copy(f) } }
+          if st.Running { Button(l(.resolveAgain)) { client.request("add", f.Source) } }
         }
       } else {
         VStack(alignment: .leading, spacing: 14) {
-          Text("连接 NAS 或服务器上的 LinkPort").font(.headline)
-          TextField("容器主机名或 IPv4 地址，不含端口", text: $client.host)
-          SecureField("配对码 LP1:…", text: $client.pair)
-          Text("在部署目录执行以下命令获取配对码。请勿分享。").foregroundStyle(.secondary)
+          Text(l(.pairTitle)).font(.headline)
+          TextField(l(.host), text: $client.host)
+          SecureField(l(.pairCode), text: $client.pair)
+          Text(l(.pairHint)).foregroundStyle(.secondary)
           Text("docker compose exec linkport /linkport pair").font(
             .system(.body, design: .monospaced)
           ).textSelection(.enabled)
-          Button("连接容器") { client.connect() }.keyboardShortcut(.defaultAction).buttonStyle(
+          Button(l(.connect)) { client.connect() }.keyboardShortcut(.defaultAction).buttonStyle(
             .borderedProminent)
         }.padding(18).background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
           .controlSize(.large).disabled(client.waiting)
@@ -284,14 +295,16 @@ struct DockerPanel: View {
       HStack {
         if client.waiting || client.state?.Busy == true { ProgressView().controlSize(.small) }
         Text(
-          client.note.isEmpty ? (client.state?.Message ?? "管理连接使用 TLS，配对码仅在本次会话中使用。") : client.note
+          l(
+            client.note.isEmpty
+              ? (client.state.map { Message.backend($0.Message) } ?? .tls) : client.note)
         ).textSelection(.enabled)
       }
-      Label("退出 Mac 客户端不影响容器。请仅在可信网络分享下载链接。", systemImage: "network").font(.callout)
+      Label(l(.remoteHint), systemImage: "network").font(.callout)
         .foregroundStyle(.secondary)
-    }.alert("停止容器中转会中断下载，保留账号与任务。", isPresented: $stopping) {
-      Button("停止", role: .destructive) { client.request("stop") }
-      Button("取消", role: .cancel) {}
+    }.alert(l(.remoteStop), isPresented: $stopping) {
+      Button(l(.stop), role: .destructive) { client.request("stop") }
+      Button(l(.cancel), role: .cancel) {}
     }
   }
 }

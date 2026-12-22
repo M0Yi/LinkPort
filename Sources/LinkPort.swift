@@ -7,7 +7,7 @@ struct FileRow: Identifiable, Codable {
 }
 class Relay: ObservableObject {
   @Published var input = ""
-  @Published var status = "公开视频可直接提取，无需登录。"
+  @Published var status: Message = .previewHint
   @Published var password = ""
   @Published var copied = ""
   @Published var prompt = ""
@@ -21,7 +21,7 @@ class Relay: ObservableObject {
   @Published var live = Set<String>()
   @Published var failures = [String: String]()
   @Published var listening = false
-  @Published var saveError = ""
+  @Published var saveError: Message = .empty
   var pending = [FileRow]()
   var requested = ""
   init(
@@ -31,9 +31,9 @@ class Relay: ObservableObject {
     storage = folder.appendingPathComponent("Tasks.json")
     if FileManager.default.fileExists(atPath: storage.path) {
       do { files = try JSONDecoder().decode([FileRow].self, from: Data(contentsOf: storage)) } catch
-      { saveError = "无法读取任务，已暂停写入以保留原记录" }
+      { saveError = .readFailure }
     }
-    if ready { status = "已保留账号授权，启动服务可恢复任务。" }
+    if ready { status = .session }
   }
   @discardableResult
   func save(_ records: [FileRow]? = nil) -> Bool {
@@ -45,7 +45,7 @@ class Relay: ObservableObject {
       try JSONEncoder().encode(records ?? files).write(to: storage, options: .atomic)
       return true
     } catch {
-      saveError = "任务保存失败：" + error.localizedDescription
+      saveError = .saveFailure
       return false
     }
   }
@@ -55,7 +55,7 @@ class Relay: ObservableObject {
     guard !removed.isEmpty else { return }
     let remaining = files.filter { !ids.contains($0.id) }
     guard save(remaining) else {
-      status = "任务未删除，请检查存储权限后重试。"
+      status = .removeFailure
       return
     }
     files = remaining
@@ -66,11 +66,13 @@ class Relay: ObservableObject {
     if !active.isEmpty {
       send(active.joined(separator: "\n"))
       if proc == nil {
-        status = "已删除记录，中转连接已断开。"
+        status = .removeStopped
         return
       }
     }
-    status = "已删除 \(removed.count) 项本机任务"
+    status = Message(
+      "Deleted \(removed.count) local \(removed.count == 1 ? "task" : "tasks").",
+      "已删除 \(removed.count) 项本机任务")
   }
   func resume(_ proxy: String) {
     pending = files.filter { !$0.identity.isEmpty }
@@ -80,10 +82,13 @@ class Relay: ObservableObject {
   func advance() {
     guard let f = pending.first else {
       busy = false
-      status = failures.isEmpty ? "服务运行中 · 已恢复 " + String(live.count) + " 项" : "部分任务未恢复，请查看任务提示"
+      status =
+        failures.isEmpty
+        ? Message("Relay running · \(live.count) restored", "服务运行中 · 已恢复 \(live.count) 项")
+        : .restorePartial
       return
     }
-    status = "正在恢复 " + f.name
+    status = Message("Restoring " + f.name, "正在恢复 " + f.name)
     if let d = try? JSONEncoder().encode([f.source, f.id, f.identity]) {
       send(String(decoding: d, as: UTF8.self))
     }
@@ -105,7 +110,7 @@ class Relay: ObservableObject {
     requested = ""
     listening = false
     failures = [:]
-    status = "服务已停止，账号和任务已保留。"
+    status = .stopDone
   }
   func start(_ auth: Bool, _ proxy: String) {
     let p = Process()
@@ -130,7 +135,7 @@ class Relay: ObservableObject {
     buffer = Data()
     last = ""
     login = auth
-    status = auth ? "正在连接 Telegram…" : "正在读取消息…"
+    status = auth ? .connecting : .reading
     do {
       try FileManager.default.createDirectory(
         at: home, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -157,22 +162,22 @@ class Relay: ObservableObject {
           if auth && p.terminationStatus == 0 {
             self.ready = true
             UserDefaults.standard.set(true, forKey: "logged")
-            self.status = "登录成功"
+            self.status = .signedIn
             self.resume(proxy)
           } else if self.last.contains("not authorized")
             || self.last.contains("AUTH_KEY_UNREGISTERED")
           {
             self.ready = false
             UserDefaults.standard.set(false, forKey: "logged")
-            self.status = "授权已失效，请重新授权，任务已保留。"
+            self.status = .expired
           } else {
-            self.status = "连接结束，任务已保留。 " + self.last
+            self.status = .ended.appending(.backend(self.last))
           }
         }
       }
     } catch {
       stop()
-      status = error.localizedDescription
+      status = .launchFailure
     }
   }
   func read(_ line: String) {
@@ -181,8 +186,8 @@ class Relay: ObservableObject {
       prompt = line
       status =
         line == "LPPHONE"
-        ? "请输入含国家区号的手机号，提交后 Telegram 会发送验证码"
-        : (line == "LPCODE" ? "请输入 Telegram 发给你的验证码" : "请输入两步验证密码")
+        ? .phoneHint
+        : (line == "LPCODE" ? .codeHint : .passwordHint)
     } else if line.hasPrefix("LPREADY ") {
       listening = true
       advance()
@@ -220,7 +225,7 @@ class Relay: ObservableObject {
       failures[f.id] = msg
       if pending.isEmpty {
         busy = false
-        status = "解析失败。" + msg
+        status = .resolveFailure.appending(.backend(msg))
       } else {
         advance()
       }
@@ -233,12 +238,12 @@ class Relay: ObservableObject {
     b.clearContents()
     b.setString(s, forType: .string)
     copied = s
-    status = "地址已复制，可粘贴到下载器"
+    status = .copied
   }
   func send(_ s: String) {
     do { try pipe?.fileHandleForWriting.write(contentsOf: Data((s + "\n").utf8)) } catch {
       stop()
-      status = error.localizedDescription
+      status = .ended
     }
   }
   static func publicURL(_ data: Data) -> String? {
@@ -263,28 +268,29 @@ class Relay: ObservableObject {
       !u.path.hasPrefix("/c/"), !(u.query ?? "").contains("comment="),
       let page = URL(string: "https://t.me" + u.path + "?embed=1")
     else {
-      status = "私密或话题消息需要验证码授权，无需扫码。"
+      status = .privateHint
       return
     }
     busy = true
-    status = "正在读取 Telegram 公开预览…"
+    status = .previewLoading
     URLSession.shared.dataTask(
       with: URLRequest(url: page, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 18)
     ) { data, response, error in
       DispatchQueue.main.async {
         self.busy = false
-        if let error = error {
-          self.status = "无法访问 t.me，请检查系统网络。" + error.localizedDescription
+        if error != nil {
+          self.status = .networkFailure
           return
         }
         guard let data = data, let url = Self.publicURL(data) else {
-          self.status = "未找到单个公开视频地址。可用验证码授权后重试。"
+          self.status = .noPreview
           return
         }
         self.files.removeAll { $0.source == s && $0.identity.isEmpty }
         self.files.insert(
           FileRow(
-            name: u.path + ".mp4", size: "公开预览", id: UUID().uuidString, source: s, url: url,
+            name: u.path + ".mp4", size: "Public preview", id: UUID().uuidString, source: s,
+            url: url,
             identity: ""), at: 0)
         self.save()
         self.copy(url)
@@ -300,7 +306,7 @@ class Relay: ObservableObject {
           #"^https://(?:t\.me|telegram\.me)/(?:c/[0-9]+|[A-Za-z0-9_]+)/(?:[0-9]+/)?[0-9]+(?:\?[^\s#]*)?$"#,
         options: .regularExpression) != nil
     else {
-      status = "请从视频消息复制链接，例如 https://t.me/channel/123"
+      status = .invalidLink
       return
     }
     if !ready {
@@ -308,7 +314,7 @@ class Relay: ObservableObject {
       return
     }
     busy = true
-    status = "正在解析媒体…"
+    status = .resolving
     let f =
       files.first { $0.source == s && !$0.identity.isEmpty }
       ?? FileRow(name: s, size: "", id: UUID().uuidString, source: s, url: "", identity: "")
@@ -326,71 +332,85 @@ class Relay: ObservableObject {
   @StateObject var r = Relay()
   @StateObject var remote = Remote()
   @State var docker = false
+  @AppStorage("language") private var language: LanguageChoice = .system
+  @State private var preferred = Locale.preferredLanguages
   @AppStorage("localOnly") var localOnly = false
   @AppStorage("proxy") var proxy = ""
   @State var settings = false
   @State var confirm = false
   var body: some Scene {
     Window("LinkPort", id: "main") {
+      let l = InterfaceLanguage.resolve(language, preferred: preferred)
       VStack(spacing: 0) {
-        Picker("工作模式", selection: $docker) {
-          Text("本机").tag(false)
-          Text("Docker").tag(true)
-        }.labelsHidden().pickerStyle(.segmented).frame(width: 235).padding(.top, 15)
+        HStack {
+          Picker(l(.mode), selection: $docker) {
+            Text(l(.local)).tag(false)
+            Text("Docker").tag(true)
+          }.labelsHidden().pickerStyle(.segmented).frame(width: 235)
+          Spacer()
+          Picker(l(.language), selection: $language) {
+            Text(l(.system)).tag(LanguageChoice.system)
+            Text(verbatim: "English").tag(LanguageChoice.english)
+            Text(verbatim: "简体中文").tag(LanguageChoice.chinese)
+          }.frame(width: 225)
+        }.padding(.horizontal, 24).padding(.top, 15)
         if docker {
-          DockerPanel(client: remote).padding(24)
+          DockerPanel(client: remote, l: l).padding(24)
         } else {
           VStack(alignment: .leading, spacing: 18) {
             HStack {
               Image(systemName: "link.circle.fill").font(.system(size: 38)).foregroundStyle(.teal)
               VStack(alignment: .leading) {
                 Text("LinkPort").font(.title.bold())
-                Text("Telegram 媒体链接提取").foregroundStyle(.secondary)
+                Text(l(.tagline)).foregroundStyle(.secondary)
               }
               Spacer()
-              Toggle("仅本机", isOn: $localOnly).toggleStyle(.switch).disabled(r.proc != nil || r.busy)
-                .help("切换前请先停止中转服务")
+              Toggle(l(.localOnly), isOn: $localOnly).toggleStyle(.switch).disabled(
+                r.proc != nil || r.busy
+              )
+              .help(l(.stopFirst))
               Button {
                 settings.toggle()
               } label: {
                 Image(systemName: "gearshape")
               }
+              .help(l(.proxy))
               .popover(isPresented: $settings) {
                 VStack(alignment: .leading) {
-                  Text("授权及中转代理（公开预览使用系统网络）")
+                  Text(l(.proxyLabel))
                   TextField("socks5://127.0.0.1:7890", text: $proxy)
-                  Text("下次连接生效，请勿在此保存密码。").foregroundStyle(.secondary)
+                  Text(l(.proxyHint)).foregroundStyle(.secondary)
                 }.padding().frame(width: 310)
               }
               if r.proc != nil {
-                Button(r.login ? "取消登录" : "停止服务") {
+                Button(r.login ? l(.cancelLogin) : l(.stopRelay)) {
                   if r.login || r.live.isEmpty { r.stop() } else { confirm = true }
                 }
               } else if r.ready {
-                Button("启动服务") { r.resume(proxy) }.disabled(r.busy)
+                Button(l(.startRelay)) { r.resume(proxy) }.disabled(r.busy)
               } else {
-                Button("验证码授权") { r.start(true, proxy) }.disabled(r.busy)
+                Button(l(.signIn)) { r.start(true, proxy) }.disabled(r.busy)
               }
             }
             HStack {
-              Label(r.ready ? "已授权" : "未授权", systemImage: "person.crop.circle")
-              Text(r.listening ? "● 服务运行中" : "服务未启动").foregroundStyle(
+              Label(r.ready ? l(.authorized) : l(.unauthorized), systemImage: "person.crop.circle")
+              Text(r.listening ? "● " + l(.running) : l(.stopped)).foregroundStyle(
                 r.listening ? Color.teal : Color.secondary)
               Spacer()
               Link(
-                "源代码 · AGPLv3",
-                destination: URL(string: "https://github.com/M0Yi/LinkPort/tree/v1.2.1")!)
-              Text("任务 " + String(r.files.count))
+                l(.source),
+                destination: URL(string: "https://github.com/M0Yi/LinkPort/tree/v1.3.0")!)
+              Text(l(.tasks) + " " + String(r.files.count))
             }.font(.callout)
-            if !r.saveError.isEmpty { Text(r.saveError).foregroundStyle(.red) }
+            if !r.saveError.isEmpty { Text(l(r.saveError)).foregroundStyle(.red) }
             if !r.login {
               HStack {
-                TextField("https://t.me/频道名/消息编号", text: $r.input).textFieldStyle(.plain).padding(
+                TextField(l(.placeholder), text: $r.input).textFieldStyle(.plain).padding(
                   10
                 )
                 .background(.background, in: RoundedRectangle(cornerRadius: 9))
-                Button("粘贴") { r.input = NSPasteboard.general.string(forType: .string) ?? "" }
-                Button("提取并复制") { r.extract(proxy) }.buttonStyle(.borderedProminent)
+                Button(l(.paste)) { r.input = NSPasteboard.general.string(forType: .string) ?? "" }
+                Button(l(.extract)) { r.extract(proxy) }.buttonStyle(.borderedProminent)
                   .keyboardShortcut(
                     .defaultAction
                   ).disabled(r.busy)
@@ -398,20 +418,20 @@ class Relay: ObservableObject {
             }
             HStack {
               if r.busy || (r.login && !r.ask) { ProgressView().controlSize(.small) }
-              Text(r.status).textSelection(.enabled).lineLimit(3)
+              Text(l(r.status)).textSelection(.enabled).lineLimit(3)
             }
             if r.ask {
               HStack {
                 if r.prompt == "LPPHONE" {
-                  TextField("+86 138…", text: $r.password)
+                  TextField(l(.phone), text: $r.password)
                 } else {
-                  SecureField(r.prompt == "LPCODE" ? "验证码" : "两步验证密码", text: $r.password)
+                  SecureField(r.prompt == "LPCODE" ? l(.code) : l(.password), text: $r.password)
                 }
-                Button(r.prompt == "LPPHONE" ? "获取验证码" : "提交") {
+                Button(r.prompt == "LPPHONE" ? l(.sendCode) : l(.submit)) {
                   r.send(r.password)
                   r.password = ""
                   r.ask = false
-                  r.status = "正在连接 Telegram…"
+                  r.status = .connecting
                 }.keyboardShortcut(.defaultAction).disabled(r.password.isEmpty)
               }
             } else if r.login {
@@ -419,32 +439,37 @@ class Relay: ObservableObject {
             } else if r.files.isEmpty {
               VStack(spacing: 12) {
                 Image(systemName: "arrow.down.doc").font(.largeTitle).foregroundStyle(.teal)
-                Text("从 Telegram 复制视频消息链接").font(.headline)
-                Text("粘贴到上方，提取后即可在下载器中新建任务。").foregroundStyle(.secondary)
+                Text(l(.emptyTitle)).font(.headline)
+                Text(l(.emptyHint)).foregroundStyle(.secondary)
               }.frame(maxWidth: .infinity, maxHeight: .infinity).background(
                 .quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 14))
             } else {
-              TaskList(scope: "本机", items: r.files, locked: r.busy, remove: r.remove) { f in
+              TaskList(l: l, scope: l(.local), items: r.files, locked: r.busy, remove: r.remove) {
+                f in
                 Image(systemName: "film").foregroundStyle(.teal)
                 VStack(alignment: .leading, spacing: 5) {
                   Text(f.name).bold().lineLimit(1)
                   Text(
-                    f.size + "  ·  "
-                      + (r.failures[f.id]
+                    (f.identity.isEmpty
+                      ? l(.preview)
+                      : (f.identity.split(separator: "-").last.flatMap { Int64($0) }.map {
+                        l.size($0)
+                      } ?? f.size)) + "  ·  "
+                      + (r.failures[f.id].map { l(.backend($0)) }
                         ?? (f.identity.isEmpty || r.live.contains(f.id)
-                          ? f.url : "等待恢复 · " + f.source))
+                          ? f.url : l(.waiting) + " · " + f.source))
                   ).lineLimit(1).font(.caption).foregroundStyle(.secondary).textSelection(
                     .enabled)
                 }
                 Spacer()
                 Group {
                   if f.identity.isEmpty {
-                    Button("刷新预览") { r.preview(f.source) }
-                    Button("复制地址") { r.copy(f.url) }
+                    Button(l(.refreshPreview)) { r.preview(f.source) }
+                    Button(l(.copy)) { r.copy(f.url) }
                   } else if r.live.contains(f.id) {
-                    Button(r.copied == f.url ? "再次复制" : "复制地址") { r.copy(f.url) }
+                    Button(r.copied == f.url ? l(.again) : l(.copy)) { r.copy(f.url) }
                   } else {
-                    Button("恢复") {
+                    Button(l(.restore)) {
                       r.input = f.source
                       r.extract(proxy)
                     }.disabled(!r.ready)
@@ -454,19 +479,25 @@ class Relay: ObservableObject {
             }
             Spacer(minLength: 0)
             Label(
-              localOnly ? "仅本机中转 · 下载期间请保持应用运行" : "局域网中转 · 同一子网内持有链接的设备可下载，请保持应用运行",
+              localOnly ? l(.localHint) : l(.lanHint),
               systemImage: localOnly ? "lock" : "network"
             ).foregroundStyle(.secondary).font(.callout)
           }.padding(24).frame(minWidth: 640, minHeight: 490).tint(.teal)
-            .alert("停止中转会暂停下载，账号和任务会保留。", isPresented: $confirm) {
-              Button("停止", role: .destructive) { r.stop() }
-              Button("取消", role: .cancel) {}
+            .alert(l(.stopPrompt), isPresented: $confirm) {
+              Button(l(.stop), role: .destructive) { r.stop() }
+              Button(l(.cancel), role: .cancel) {}
             }
         }
-      }.frame(minWidth: 720, minHeight: 560).tint(.teal)
+      }.frame(minWidth: 790, minHeight: 595).tint(.teal)
+        .environment(\.locale, l.locale)
+        .onReceive(
+          NotificationCenter.default.publisher(for: NSLocale.currentLocaleDidChangeNotification)
+        ) { _ in
+          preferred = Locale.preferredLanguages
+        }
         .onReceive(
           NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)
         ) { _ in r.stop() }
-    }.defaultSize(width: 770, height: 595)
+    }.defaultSize(width: 860, height: 640)
   }
 }
